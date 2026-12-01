@@ -65,11 +65,14 @@
   kubernetes.core.k8s_info:
     kind: Deployment
     wait: yes
-    name: awx-operator-controller-manager
+    name: ascender-operator-controller-manager
     namespace: "{{ ASCENDER_NAMESPACE }}"
     wait_sleep: 10
     wait_timeout: 360
     verify_ssl: false
+
+- name: Move an install made by an earlier operator onto the Ascender names
+  ansible.builtin.include_tasks: awx_to_ascender.yml
 
 - name: Check for Postgres Pod
   kubernetes.core.k8s_info:
