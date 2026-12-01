@@ -42,7 +42,9 @@ awx_to_ascender_pg_upgrade_retries: 360
 # never resumed against another. Kept beside the other install artifacts so
 # that it survives a reboot.
 awx_to_ascender_state_dir: "{{ tmp_dir }}/awx-to-ascender/{{ ASCENDER_NAMESPACE }}/{{ ascender_instance_name | default('ascender-app') }}"
-# awx_to_ascender_kubeconfig, left unset, means the cluster KUBECONFIG names,
-# or ~/.kube/config. A platform that reaches its cluster some other way sets it
-# to a kubeconfig whose current context is that cluster, as tkgi does: the
-# scripts run plain kubectl, so a context cannot be passed to them separately.
+# awx_to_ascender_kubeconfig, left unset, means ~/.kube/config, the one the
+# playbooks give the Kubernetes modules through K8S_AUTH_KUBECONFIG, so that
+# the scripts and the modules always reach the same cluster. A platform that
+# reaches its cluster some other way sets it to a kubeconfig whose current
+# context is that cluster, as tkgi does: the scripts run plain kubectl, so a
+# context cannot be passed to them separately.

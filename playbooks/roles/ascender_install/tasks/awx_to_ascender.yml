@@ -34,7 +34,7 @@
       bash {{ role_path }}/files/awx-to-ascender/rename-operator-objects.sh
       -n {{ ASCENDER_NAMESPACE }} --apply
   environment:
-    KUBECONFIG: "{{ awx_to_ascender_kubeconfig | default(lookup('env', 'KUBECONFIG'), true) | default(lookup('env', 'HOME') ~ '/.kube/config', true) }}"
+    KUBECONFIG: "{{ awx_to_ascender_kubeconfig | default(lookup('env', 'HOME') ~ '/.kube/config', true) }}"
   register: _rename_operator
   changed_when: "'deleted ' in _rename_operator.stdout"
 
@@ -239,7 +239,7 @@
       --expect-pg-version {{ awx_to_ascender_pg_version }}
       {{ '--resume' if _awx_migration_resume | bool else '' }}
   environment:
-    KUBECONFIG: "{{ awx_to_ascender_kubeconfig | default(lookup('env', 'KUBECONFIG'), true) | default(lookup('env', 'HOME') ~ '/.kube/config', true) }}"
+    KUBECONFIG: "{{ awx_to_ascender_kubeconfig | default(lookup('env', 'HOME') ~ '/.kube/config', true) }}"
   register: _awx_migration
   when: (_awx_migration_fresh | bool) or (_awx_migration_resume | bool)
 
