@@ -63,8 +63,8 @@ metadata:
 type: kubernetes.io/tls
 {% endif %}
 ---
-apiVersion: ascender.ansible.com/v1beta1
-kind: Ascender
+apiVersion: {{ ascender_cr_api_version }}
+kind: {{ ascender_cr_kind }}
 metadata:
   name: ascender-app
   namespace: {{ ASCENDER_NAMESPACE }}

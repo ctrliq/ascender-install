@@ -29,7 +29,7 @@ ASCENDER_OPERATOR_VERSION: 25.7.0
 k8s_container_registry: ghcr.io/ctrliq
 
 # Moving an install made before operator 25.7.0 from the AWX kind to the
-# Ascender kind (tasks/awx_to_ascender.yml).
+# Ascender kind (tasks/awx_to_ascender.yml). k8s_cr_kind: AWX skips the move.
 #
 # The postgres major the operator runs, its supported_pg_version. The move
 # waits for the operator to have upgraded the managed database to it.

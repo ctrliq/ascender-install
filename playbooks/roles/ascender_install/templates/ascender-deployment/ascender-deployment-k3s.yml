@@ -62,10 +62,10 @@ metadata:
 type: kubernetes.io/tls
 {% endif %}
 ---
-# The Ascender deployment. An install made as an AWX is moved to this kind by
-# tasks/awx_to_ascender.yml before this is applied.
-apiVersion: ascender.ansible.com/v1beta1
-kind: Ascender
+# The deployment, as the kind common/tasks/resolve_cr_kind.yml decided: Ascender,
+# unless k8s_cr_kind keeps an install made as an AWX on that kind.
+apiVersion: {{ ascender_cr_api_version }}
+kind: {{ ascender_cr_kind }}
 metadata:
   name: ascender-app
   namespace: {{ ASCENDER_NAMESPACE }}
@@ -108,8 +108,8 @@ spec:
       - https://{{ ASCENDER_HOSTNAME }}
 {% if ASCENDER_MESH_HOSTNAME is defined %}
 ---
-apiVersion: ascender.ansible.com/v1alpha1
-kind: AscenderMeshIngress
+apiVersion: {{ ascender_mesh_ingress_api_version }}
+kind: {{ ascender_mesh_ingress_kind }}
 metadata:
   name: ascender-app-mesh
   namespace: {{ ASCENDER_NAMESPACE }}

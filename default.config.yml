@@ -44,6 +44,12 @@ k8s_ee_pull_credentials_secret: None
     # This is implied when kube_install is true, as that run creates the cluster and its kubeconfig
 download_kubeconfig: false
 
+    # Which operator kind manages Ascender: AWX or Ascender. Leave unset and the installer
+    # asks the cluster, which needs read access to CustomResourceDefinitions.
+    # An install made as an AWX is moved to the Ascender kind during the upgrade,
+    # with a few minutes of downtime. Set this to AWX to keep it on the AWX kind instead.
+# k8s_cr_kind: Ascender
+
     # ---k3s variables---
 
     # IP address for the K3s Master/Worker node

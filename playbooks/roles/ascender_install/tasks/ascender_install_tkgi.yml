@@ -1,3 +1,8 @@
+- name: Resolve which API kind this deployment is managed through
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: resolve_cr_kind
+
 - name: Set kubeconfig path for tkgi platform
   ansible.builtin.set_fact:
     kubeconfig_path: "{{ TKGI_KUBECONFIG_PATH | default(lookup('env', 'KUBECONFIG'), true) | default(lookup('env', 'HOME') + '/.kube/config', true) }}"
@@ -179,6 +184,14 @@
   ansible.builtin.file:
     path: "{{ tmp_dir }}/awx-to-ascender-kubeconfig"
     state: absent
+
+# Asked again now that the new operator's CRDs are installed and any move is
+# done. The first answer came before either: on a new cluster no Ascender CRD
+# existed yet, and on an upgrade the AWX had not moved yet.
+- name: Resolve the kind again for the deployment manifest
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: resolve_cr_kind
 
 - name: Set postgres deployment mode for tkgi install
   ansible.builtin.set_fact:

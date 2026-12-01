@@ -1,3 +1,8 @@
+- name: Resolve which API kind this deployment is managed through
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: resolve_cr_kind
+
 - name: Get Certificates
   community.aws.acm_certificate_info:
     domain_name: "{{ ASCENDER_HOSTNAME }}"
@@ -74,6 +79,14 @@
 
 - name: Move an install made by an earlier operator onto the Ascender names
   ansible.builtin.include_tasks: awx_to_ascender.yml
+
+# Asked again now that the new operator's CRDs are installed and any move is
+# done. The first answer came before either: on a new cluster no Ascender CRD
+# existed yet, and on an upgrade the AWX had not moved yet.
+- name: Resolve the kind again for the deployment manifest
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: resolve_cr_kind
 
 - name: Generate manifest to install ascender-app k8s object with timestamp attached, for purposes of deletion later
   ansible.builtin.template:

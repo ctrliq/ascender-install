@@ -1,3 +1,8 @@
+- name: Resolve which API kind this deployment is managed through
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: resolve_cr_kind
+
 - name: Retrieve the current time in order to timestamp files
   ansible.builtin.setup:
     gather_subset:
@@ -76,6 +81,14 @@
 
 - name: Move an install made by an earlier operator onto the Ascender names
   ansible.builtin.include_tasks: awx_to_ascender.yml
+
+# Asked again now that the new operator's CRDs are installed and any move is
+# done. The first answer came before either: on a new cluster no Ascender CRD
+# existed yet, and on an upgrade the AWX had not moved yet.
+- name: Resolve the kind again for the deployment manifest
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: resolve_cr_kind
 
 - name: Check for Postgres Pod
   kubernetes.core.k8s_info:
