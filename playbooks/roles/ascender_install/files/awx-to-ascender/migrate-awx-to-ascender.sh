@@ -122,7 +122,7 @@ fi
 
 [ -n "$STATE_DIR" ] || STATE_DIR="migrate-${NAMESPACE}-${NAME}-$(date +%Y%m%d%H%M%S)"
 
-PG_SECRET="${NAME}-postgres-configuration"
+PG_SECRET=""
 PG_POD=""
 
 
@@ -185,6 +185,21 @@ if ! $RESUME; then
         fi
     fi
 fi
+
+# The operator reads the database from the secret the spec names in
+# postgres_configuration_secret, and only without one from
+# <name>-postgres-configuration, so this does the same. A resumed run asks the
+# saved spec, since the resource may already be gone.
+if $RESUME; then
+    SPEC_SECRET=$(python3 -c '
+import json, sys
+print((json.load(open(sys.argv[1])).get("spec") or {}).get("postgres_configuration_secret") or "")
+' "$STATE_DIR/source.json")
+else
+    SPEC_SECRET=$($KC get "$SRC_RES" "$NAME" -o jsonpath='{.spec.postgres_configuration_secret}')
+fi
+PG_SECRET="${SPEC_SECRET:-${NAME}-postgres-configuration}"
+log "  database configuration from secret $PG_SECRET"
 
 $KC get secret "$PG_SECRET" >/dev/null 2>&1 \
     || die "no secret $PG_SECRET in $NAMESPACE, so the database cannot be read"
