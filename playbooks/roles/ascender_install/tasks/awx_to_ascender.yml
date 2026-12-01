@@ -179,12 +179,28 @@
         state: directory
         mode: "0700"
 
+    # A run stopped part way through the deletes below leaves some ingresses
+    # saved and already gone, so the next run adds to what was saved rather
+    # than replacing it with only the ones still there.
+    - name: Look for mesh ingresses saved by a run that stopped before the move
+      ansible.builtin.stat:
+        path: "{{ awx_to_ascender_state_dir }}/meshingresses.json"
+      register: _earlier_meshes
+
     - name: Save the mesh ingresses, so that a resumed run can still recreate them
       ansible.builtin.copy:
-        content: "{{ _awx_meshes_to_move | to_nice_json }}"
+        content: "{{ _all_meshes | to_nice_json }}"
         dest: "{{ awx_to_ascender_state_dir }}/meshingresses.json"
         mode: "0600"
-      when: _awx_meshes_to_move | length > 0
+      vars:
+        _saved_before: >-
+          {{ (lookup('ansible.builtin.file', awx_to_ascender_state_dir ~ '/meshingresses.json') | from_json)
+             if _earlier_meshes.stat.exists else [] }}
+        _all_meshes: >-
+          {{ (_saved_before
+              | rejectattr('metadata.name', 'in', _awx_meshes_to_move | map(attribute='metadata.name') | list)
+              | list) + _awx_meshes_to_move }}
+      when: _all_meshes | length > 0
 
     - name: Delete the AWX mesh ingresses while their finalizer can still find the task pod
       kubernetes.core.k8s:
