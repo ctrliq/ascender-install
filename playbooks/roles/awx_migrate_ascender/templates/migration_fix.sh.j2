@@ -15,7 +15,7 @@ set -eu
 # ascender-manage migrate will re-fake or re-apply everything from 0183.
 # -----------------------------------------------------------------------
 
-psql -U awx -d awx -c "
+psql -U {{ pg_username }} -d {{ pg_database }} -c "
 DELETE FROM django_migrations
 WHERE app = 'main'
   AND name >= '0183';
@@ -40,7 +40,7 @@ WHERE app = 'main'
 # See README: "DAB RBAC: the shadow permission system"
 # -----------------------------------------------------------------------
 
-psql -U awx -d awx -c "
+psql -U {{ pg_username }} -d {{ pg_database }} -c "
 TRUNCATE dab_rbac_roleuserassignment,
          dab_rbac_roleteamassignment,
          dab_rbac_roleevaluation,

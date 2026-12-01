@@ -105,7 +105,7 @@
     namespace: "{{ ascender.namespace }}"
     pod: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     container: "{{ pg_pod.resources[0].spec.containers[0].name }}"
-    command: bash -c 'psql -U awx -d awx -c "SELECT 1;"'
+    command: bash -c 'psql -U {{ pg_username }} -d {{ pg_database }} -c "SELECT 1;"'
   register: pg_ready
   until: pg_ready.rc == 0
   retries: 30

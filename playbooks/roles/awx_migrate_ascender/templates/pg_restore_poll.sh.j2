@@ -9,7 +9,7 @@ if [ -z "$pid" ]; then
 fi
 
 if kill -0 "$pid" 2>/dev/null; then
-  db_info=$(psql -U awx -d awx -tAc "
+  db_info=$(psql -U {{ pg_username }} -d {{ pg_database }} -tAc "
     SELECT 'db_size=' || pg_size_pretty(pg_database_size(current_database()))
          || ' | active_queries=' || (SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid != pg_backend_pid() AND state != 'idle');
   " 2>/dev/null)
@@ -20,7 +20,7 @@ fi
 
 # pg_restore finished
 rc=$(cat /tmp/pg_restore.exit 2>/dev/null)
-db_size=$(psql -U awx -d awx -tAc "SELECT pg_size_pretty(pg_database_size(current_database()));" 2>/dev/null)
+db_size=$(psql -U {{ pg_username }} -d {{ pg_database }} -tAc "SELECT pg_size_pretty(pg_database_size(current_database()));" 2>/dev/null)
 if [ "${rc:-1}" -eq 0 ]; then
   echo "STATUS=done | pg_restore completed at $(date) | final_size=${db_size}"
 else

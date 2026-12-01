@@ -15,6 +15,12 @@
       ASCENDER_NAMESPACE: "{{ ascender.namespace }}"
     tags: [always]
 
+  - name: Read the database's name and user
+    ansible.builtin.include_tasks:
+      file: db_facts.yml
+      apply: { tags: [always] }
+    tags: [always]
+
   - name: Prep environment
     ansible.builtin.include_tasks:
       file: prep.yml
