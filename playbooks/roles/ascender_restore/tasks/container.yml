@@ -229,11 +229,42 @@
     - ascender-app-task
     - ascender-app-web
 
+# The StatefulSet is named for the postgres major the operator runs, and the
+# claim for the StatefulSet's volume claim template, so both are read from the
+# cluster rather than assumed.
+- name: Find the Ascender Postgres StatefulSet
+  kubernetes.core.k8s_info:
+    namespace: "{{ ASCENDER_NAMESPACE }}"
+    kind: StatefulSet
+    verify_ssl: false
+  register: _pg_statefulsets
+
+- name: Pick out the Postgres StatefulSet
+  ansible.builtin.set_fact:
+    _pg_found: >-
+      {{ _pg_statefulsets.resources
+         | selectattr('metadata.name', 'match', '^ascender-app-postgres-[0-9]+$') | list }}
+
+- name: Check there is exactly one
+  ansible.builtin.assert:
+    that: _pg_found | length == 1
+    fail_msg: >-
+      Expected one ascender-app-postgres-<version> StatefulSet in {{ ASCENDER_NAMESPACE }},
+      found {{ _pg_found | map(attribute='metadata.name') | list }}. With none, the database
+      is not managed by the operator; with two, a postgres upgrade has not finished.
+    quiet: true
+
+- name: Note the Postgres StatefulSet, its pod and its claim
+  ansible.builtin.set_fact:
+    _pg_sts: "{{ _pg_found[0].metadata.name }}"
+    _pg_pod: "{{ _pg_found[0].metadata.name }}-0"
+    _pg_pvc: "{{ _pg_found[0].spec.volumeClaimTemplates[0].metadata.name }}-{{ _pg_found[0].metadata.name }}-0"
+
 - name: Scale down Ascender Postgres StatefulSet
   kubernetes.core.k8s_scale:
     namespace: "{{ ASCENDER_NAMESPACE }}"
     kind: StatefulSet
-    name: ascender-app-postgres-15
+    name: "{{ _pg_sts }}"
     replicas: 0
     wait: true
     wait_timeout: 180
@@ -243,7 +274,7 @@
   kubernetes.core.k8s:
     state: absent
     kind: PersistentVolumeClaim
-    name: postgres-15-ascender-app-postgres-15-0
+    name: "{{ _pg_pvc }}"
     namespace: "{{ ASCENDER_NAMESPACE }}"
     wait: true
     verify_ssl: false
@@ -252,7 +283,7 @@
   kubernetes.core.k8s_scale:
     namespace: "{{ ASCENDER_NAMESPACE }}"
     kind: StatefulSet
-    name: ascender-app-postgres-15
+    name: "{{ _pg_sts }}"
     replicas: 1
     wait: true
     wait_timeout: 180
@@ -293,7 +324,7 @@
   kubernetes.core.k8s_info:
     namespace: "{{ ASCENDER_NAMESPACE }}"
     kind: Pod
-    name: ascender-app-postgres-15-0
+    name: "{{ _pg_pod }}"
     verify_ssl: false
   register: db_pods
   until: db_pods.resources | length > 0
@@ -303,7 +334,7 @@
 # - name: Remove specific migration entries from django_migrations table
 #   kubernetes.core.k8s_exec:
 #     namespace: "{{ ASCENDER_NAMESPACE }}"
-#     pod: ascender-app-postgres-15-0
+#     pod: "{{ _pg_pod }}"
 #     command: psql -U awx -c "delete from django_migrations where app = 'main' and name like '{{ item }}%';"
 #     verify_ssl: false
 #   retries: 30

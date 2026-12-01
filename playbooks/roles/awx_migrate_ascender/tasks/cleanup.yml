@@ -14,7 +14,7 @@
 - name: Wait for PostgreSQL pod to be ready
   kubernetes.core.k8s_info:
     kind: Pod
-    name: "{{ ascender.instance }}-postgres-15-0"
+    name: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     namespace: "{{ ascender.namespace }}"
   register: pg_pod
   until:
@@ -27,7 +27,7 @@
 - name: Reset postgres tuning after restore
   kubernetes.core.k8s_exec:
     namespace: "{{ ascender.namespace }}"
-    pod: "{{ ascender.instance }}-postgres-15-0"
+    pod: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     container: "{{ pg_pod.resources[0].spec.containers[0].name }}"
     command: bash -c 'psql -c "ALTER SYSTEM RESET ALL;" && psql -c "SELECT pg_reload_conf();"'
   retries: 10

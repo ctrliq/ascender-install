@@ -5,7 +5,7 @@
 - name: "pg_restore: check progress"
   kubernetes.core.k8s_exec:
     namespace: "{{ ascender.namespace }}"
-    pod: "{{ ascender.instance }}-postgres-15-0"
+    pod: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     container: "{{ pg_pod.resources[0].spec.containers[0].name }}"
     command: "bash -c {{ lookup('template', 'pg_restore_poll.sh.j2') | quote }}"
   register: pg_restore_poll

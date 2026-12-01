@@ -1,8 +1,19 @@
 ---
+# Looked up here as well, since this phase can be run on its own by its tag.
+- name: Get PostgreSQL StatefulSet
+  kubernetes.core.k8s_info:
+    kind: StatefulSet
+    namespace: "{{ ascender.namespace }}"
+    label_selectors:
+      - "app.kubernetes.io/component=database"
+      - "app.kubernetes.io/managed-by={{ ascender_managed_by }}"
+  register: pg_statefulset
+  failed_when: pg_statefulset.resources | length != 1
+
 - name: Wait for PostgreSQL pod to accept connections
   kubernetes.core.k8s_info:
     kind: Pod
-    name: "{{ ascender.instance }}-postgres-15-0"
+    name: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     namespace: "{{ ascender.namespace }}"
   register: db_pods
   until:

@@ -43,7 +43,7 @@
 - name: Wait for PostgreSQL pod to be ready
   kubernetes.core.k8s_info:
     kind: Pod
-    name: "{{ ascender.instance }}-postgres-15-0"
+    name: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     namespace: "{{ ascender.namespace }}"
   register: pg_pod
   until:
@@ -56,7 +56,7 @@
 - name: Wait for PostgreSQL to accept connections
   kubernetes.core.k8s_exec:
     namespace: "{{ ascender.namespace }}"
-    pod: "{{ ascender.instance }}-postgres-15-0"
+    pod: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     container: "{{ pg_pod.resources[0].spec.containers[0].name }}"
     command: bash -c 'pg_isready -q'
   register: pg_ready
@@ -67,19 +67,19 @@
 - name: Drop AWX database
   kubernetes.core.k8s_exec:
     namespace: "{{ ascender.namespace }}"
-    pod: "{{ ascender.instance }}-postgres-15-0"
+    pod: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     command: bash -c 'psql -c "DROP DATABASE awx WITH (FORCE);"'
 
 - name: Create empty AWX database
   kubernetes.core.k8s_exec:
     namespace: "{{ ascender.namespace }}"
-    pod: "{{ ascender.instance }}-postgres-15-0"
+    pod: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     command: bash -c 'psql -c "CREATE DATABASE awx WITH OWNER = awx;"'
 
 - name: Tune postgres for fast restore
   kubernetes.core.k8s_exec:
     namespace: "{{ ascender.namespace }}"
-    pod: "{{ ascender.instance }}-postgres-15-0"
+    pod: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     container: "{{ pg_pod.resources[0].spec.containers[0].name }}"
     command: "bash -c {{ lookup('template', 'pg_tune.sh.j2') | quote }}"
   retries: 5
@@ -88,7 +88,7 @@
 - name: Start pg_restore in background
   kubernetes.core.k8s_exec:
     namespace: "{{ ascender.namespace }}"
-    pod: "{{ ascender.instance }}-postgres-15-0"
+    pod: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     container: "{{ pg_pod.resources[0].spec.containers[0].name }}"
     command: "bash -c {{ lookup('template', 'pg_restore.sh.j2') | quote }}"
 
@@ -103,7 +103,7 @@
 - name: Wait for PostgreSQL to accept connections after restore
   kubernetes.core.k8s_exec:
     namespace: "{{ ascender.namespace }}"
-    pod: "{{ ascender.instance }}-postgres-15-0"
+    pod: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     container: "{{ pg_pod.resources[0].spec.containers[0].name }}"
     command: bash -c 'psql -U awx -d awx -c "SELECT 1;"'
   register: pg_ready
@@ -114,6 +114,6 @@
 - name: Delete AWX-only migrations and fake conflicts
   kubernetes.core.k8s_exec:
     namespace: "{{ ascender.namespace }}"
-    pod: "{{ ascender.instance }}-postgres-15-0"
+    pod: "{{ pg_statefulset.resources[0].metadata.name }}-0"
     container: "{{ pg_pod.resources[0].spec.containers[0].name }}"
     command: "bash -c {{ lookup('template', 'migration_fix.sh.j2') | quote }}"

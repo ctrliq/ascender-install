@@ -872,7 +872,7 @@ roles/awx_migrate_ascender/
 ## Troubleshooting
 
 ### pg_restore fails
-pg_restore runs in the background in the postgres pod with Ansible polling for progress. Check the Ansible task output for errors. Common causes: tower.db not at `/restore/awx-prod/tower.db` (restore PVC not mounted), or `awx` database/user doesn't exist. Verify the restore PVC is patched onto the StatefulSet: `oc get statefulset <instance>-postgres-15 -n <namespace> -o jsonpath='{.spec.template.spec.volumes}'`.
+pg_restore runs in the background in the postgres pod with Ansible polling for progress. Check the Ansible task output for errors. Common causes: tower.db not at `/restore/awx-prod/tower.db` (restore PVC not mounted), or `awx` database/user doesn't exist. Verify the restore PVC is patched onto the StatefulSet: `oc get statefulset <instance>-postgres-18 -n <namespace> -o jsonpath='{.spec.template.spec.volumes}'`.
 
 ### "No space left on device" during pg_restore
 Postgres PVC too small. Set `POSTGRES_PVC_SIZE_GB: 100` in ascender-install `custom.config.yml` and reinstall. The 5GB tower.db expands to ~56GB.
@@ -892,11 +892,11 @@ The secret_key patch may have failed. Check the K8s secret: `oc get secret <inst
 ### Monitoring pg_restore progress
 pg_restore runs in the background with `--verbose`. Ansible polls every `restore_poll_interval` seconds (default 30), showing DB size, active query count, and the last verbose operation. Each poll is a separate task in the AWX job log, so you see live progress like `STATUS=running | db_size=23 GB | active_queries=16 | last=pg_restore: processing data for table "public.main_jobevent_20260330_02"`. DB size growing toward ~56GB is the real progress indicator. For manual monitoring from another terminal:
 ```bash
-watch -n 30 'oc exec <instance>-postgres-15-0 -n <namespace> -- psql -U awx -d awx -c "SELECT pg_size_pretty(pg_database_size('"'"'awx'"'"'));"'
+watch -n 30 'oc exec <instance>-postgres-18-0 -n <namespace> -- psql -U awx -d awx -c "SELECT pg_size_pretty(pg_database_size('"'"'awx'"'"'));"'
 ```
 Check parallel workers (should see up to `-j N` active connections):
 ```bash
-oc exec <instance>-postgres-15-0 -n <namespace> -- psql -U awx -d awx -c "SELECT pid, state, left(query, 80), now() - query_start AS duration FROM pg_stat_activity WHERE datname = 'awx' AND state != 'idle' ORDER BY duration DESC;"
+oc exec <instance>-postgres-18-0 -n <namespace> -- psql -U awx -d awx -c "SELECT pid, state, left(query, 80), now() - query_start AS duration FROM pg_stat_activity WHERE datname = 'awx' AND state != 'idle' ORDER BY duration DESC;"
 ```
 
 ### Rerunning from a specific phase
