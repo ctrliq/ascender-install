@@ -34,7 +34,7 @@
       bash {{ role_path }}/files/awx-to-ascender/rename-operator-objects.sh
       -n {{ ASCENDER_NAMESPACE }} --apply
   environment:
-    KUBECONFIG: "{{ lookup('env', 'HOME') }}/.kube/config"
+    KUBECONFIG: "{{ awx_to_ascender_kubeconfig | default(lookup('env', 'KUBECONFIG'), true) | default(lookup('env', 'HOME') ~ '/.kube/config', true) }}"
   register: _rename_operator
   changed_when: "'deleted ' in _rename_operator.stdout"
 
@@ -45,6 +45,7 @@
     name: "{{ _awx_migration_name }}"
     namespace: "{{ ASCENDER_NAMESPACE }}"
     verify_ssl: false
+    kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
   register: _awx_cr
 
 - name: Look for an Ascender resource
@@ -54,6 +55,7 @@
     name: "{{ _awx_migration_name }}"
     namespace: "{{ ASCENDER_NAMESPACE }}"
     verify_ssl: false
+    kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
   register: _ascender_cr
 
 - name: Look for a migration that was started
@@ -100,6 +102,7 @@
         name: "{{ _awx_migration_name }}-postgres-configuration"
         namespace: "{{ ASCENDER_NAMESPACE }}"
         verify_ssl: false
+        kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
       register: _pg_secret
       no_log: true
 
@@ -117,6 +120,7 @@
         kind: StatefulSet
         namespace: "{{ ASCENDER_NAMESPACE }}"
         verify_ssl: false
+        kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
       register: _pg_sts
       until:
         - >-
@@ -139,6 +143,7 @@
         name: "{{ item }}"
         namespace: "{{ ASCENDER_NAMESPACE }}"
         verify_ssl: false
+        kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
       register: _app_deployment
       until:
         - _app_deployment.resources | length == 1
@@ -157,6 +162,7 @@
         kind: AWXMeshIngress
         namespace: "{{ ASCENDER_NAMESPACE }}"
         verify_ssl: false
+        kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
       register: _awx_meshes
 
     - name: Note the mesh ingresses that belong to this deployment
@@ -190,6 +196,7 @@
         wait: true
         wait_timeout: 300
         verify_ssl: false
+        kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
       loop: "{{ _awx_meshes_to_move }}"
       loop_control:
         label: "{{ item.metadata.name }}"
@@ -204,7 +211,7 @@
       --expect-pg-version {{ awx_to_ascender_pg_version }}
       {{ '--resume' if _awx_migration_resume | bool else '' }}
   environment:
-    KUBECONFIG: "{{ lookup('env', 'HOME') }}/.kube/config"
+    KUBECONFIG: "{{ awx_to_ascender_kubeconfig | default(lookup('env', 'KUBECONFIG'), true) | default(lookup('env', 'HOME') ~ '/.kube/config', true) }}"
   register: _awx_migration
   when: (_awx_migration_fresh | bool) or (_awx_migration_resume | bool)
 
@@ -231,6 +238,7 @@
         labels: "{{ item.metadata.labels | default({}) }}"
       spec: "{{ item.spec }}"
     verify_ssl: false
+    kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
   # loop is evaluated before when, so the file is only read when it is there.
   loop: >-
     {{ (lookup('ansible.builtin.file', awx_to_ascender_state_dir ~ '/meshingresses.json') | from_json)

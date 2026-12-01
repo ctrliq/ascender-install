@@ -35,6 +35,9 @@
   when:
     - k8s_offline
 
+- name: Give an install made by an earlier operator the new spec before the new operator sees it
+  ansible.builtin.include_tasks: awx_to_ascender_prepare.yml
+
 - name: Install Ascender Operator with Kustomize
   kubernetes.core.k8s:
     definition: "{{ lookup('kubernetes.core.kustomize', dir=tmp_dir) }}"
@@ -49,11 +52,14 @@
   kubernetes.core.k8s_info:
     kind: Deployment
     wait: yes
-    name: awx-operator-controller-manager
+    name: ascender-operator-controller-manager
     namespace: "{{ ASCENDER_NAMESPACE }}"
     wait_sleep: 10
     wait_timeout: 360
     verify_ssl: false
+
+- name: Move an install made by an earlier operator onto the Ascender names
+  ansible.builtin.include_tasks: awx_to_ascender.yml
 
 - name: Check for Postgres Pod
   kubernetes.core.k8s_info:

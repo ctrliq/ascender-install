@@ -18,6 +18,7 @@
     name: "{{ ascender_instance_name | default('ascender-app') }}"
     namespace: "{{ ASCENDER_NAMESPACE }}"
     verify_ssl: false
+    kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
   register: _awx_cr_before
 
 - name: Give the existing AWX the new spec, with the old operator stopped
@@ -29,6 +30,7 @@
         name: awx-operator-controller-manager
         namespace: "{{ ASCENDER_NAMESPACE }}"
         verify_ssl: false
+        kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
       register: _old_operator
 
     - name: Stop the old operator, so that it never reconciles the new spec
@@ -40,6 +42,7 @@
         wait: true
         wait_timeout: 120
         verify_ssl: false
+        kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
       when: _old_operator.resources | default([]) | length > 0
 
     # The same spec the Ascender resource is applied with at the end, so the
@@ -52,3 +55,4 @@
              | from_yaml_all | select | selectattr('kind', 'in', ['AWX', 'Ascender']) | first
              | combine({'apiVersion': 'awx.ansible.com/v1beta1', 'kind': 'AWX'}) }}
         verify_ssl: false
+        kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"

@@ -103,6 +103,37 @@
   when:
     - k8s_offline
 
+# The move's tasks and scripts reach the cluster through one kubeconfig, and
+# the scripts run plain kubectl, so they get a copy of this platform's
+# kubeconfig cut down to its context.
+- name: Write a kubeconfig for the move that holds only the tkgi context
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - config
+      - view
+      - --kubeconfig={{ kubeconfig_path }}
+      - --context={{ tkgi_k8s_context }}
+      - --minify
+      - --flatten
+  register: _tkgi_move_kubeconfig
+  changed_when: false
+  no_log: true
+
+- name: Save the kubeconfig for the move
+  ansible.builtin.copy:
+    content: "{{ _tkgi_move_kubeconfig.stdout }}"
+    dest: "{{ tmp_dir }}/awx-to-ascender-kubeconfig"
+    mode: "0600"
+  no_log: true
+
+- name: Point the move at it
+  ansible.builtin.set_fact:
+    awx_to_ascender_kubeconfig: "{{ tmp_dir }}/awx-to-ascender-kubeconfig"
+
+- name: Give an install made by an earlier operator the new spec before the new operator sees it
+  ansible.builtin.include_tasks: awx_to_ascender_prepare.yml
+
 - name: Install Ascender Operator with Kustomize
   ansible.builtin.command:
     argv:
@@ -133,10 +164,18 @@
       - wait
       - --for=condition=available
       - --timeout=360s
-      - deployment/awx-operator-controller-manager
+      - deployment/ascender-operator-controller-manager
       - -n
       - "{{ ASCENDER_NAMESPACE }}"
   changed_when: false
+
+- name: Move an install made by an earlier operator onto the Ascender names
+  ansible.builtin.include_tasks: awx_to_ascender.yml
+
+- name: Remove the kubeconfig made for the move
+  ansible.builtin.file:
+    path: "{{ tmp_dir }}/awx-to-ascender-kubeconfig"
+    state: absent
 
 - name: Set postgres deployment mode for tkgi install
   ansible.builtin.set_fact:
@@ -196,7 +235,7 @@
       - --context={{ tkgi_k8s_context }}
       - get
       - statefulset
-      - ascender-app-postgres-15
+      - ascender-app-postgres-{{ awx_to_ascender_pg_version }}
       - -n
       - "{{ ASCENDER_NAMESPACE }}"
   register: postgres_sts_check
@@ -214,7 +253,7 @@
       - --context={{ tkgi_k8s_context }}
       - get
       - statefulset
-      - ascender-app-postgres-15
+      - ascender-app-postgres-{{ awx_to_ascender_pg_version }}
       - -n
       - "{{ ASCENDER_NAMESPACE }}"
       - -o
@@ -232,7 +271,7 @@
       - --context={{ tkgi_k8s_context }}
       - patch
       - statefulset
-      - ascender-app-postgres-15
+      - ascender-app-postgres-{{ awx_to_ascender_pg_version }}
       - -n
       - "{{ ASCENDER_NAMESPACE }}"
       - --type=merge
@@ -250,7 +289,7 @@
       - --context={{ tkgi_k8s_context }}
       - delete
       - pod
-      - ascender-app-postgres-15-0
+      - ascender-app-postgres-{{ awx_to_ascender_pg_version }}-0
       - -n
       - "{{ ASCENDER_NAMESPACE }}"
       - --ignore-not-found
@@ -268,7 +307,7 @@
       - wait
       - --for=condition=ready
       - --timeout=300s
-      - pod/ascender-app-postgres-15-0
+      - pod/ascender-app-postgres-{{ awx_to_ascender_pg_version }}-0
       - -n
       - "{{ ASCENDER_NAMESPACE }}"
   when:
