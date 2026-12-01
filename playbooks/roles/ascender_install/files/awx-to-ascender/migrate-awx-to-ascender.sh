@@ -386,8 +386,26 @@ if ! $MANAGED; then
 elif [ "$PG_DB" = "$DST_TYPE" ] && [ "$PG_USER" = "$DST_TYPE" ]; then
     log "  already named $DST_TYPE, nothing to rename"
 else
-    [ "$PG_DB" = "$DST_TYPE" ] || { psql_super -c "ALTER DATABASE \"${PG_DB}\" RENAME TO \"${DST_TYPE}\";" >/dev/null; log "  database $PG_DB -> $DST_TYPE"; }
-    [ "$PG_USER" = "$DST_TYPE" ] || { psql_super -c "ALTER ROLE \"${PG_USER}\" RENAME TO \"${DST_TYPE}\";" >/dev/null; log "  role $PG_USER -> $DST_TYPE"; }
+    # The secret is written after both renames, so a run stopped between them
+    # still names the old ones. Each rename asks the database what it has now.
+    pg_has() { [ "$(psql_super -tAc "select 1 from $1 where $2='$3'" | tr -d '[:space:]')" = "1" ]; }
+    rename_pg() {   # what, catalog, column, from, to
+        if [ "$4" = "$5" ]; then
+            return
+        elif pg_has "$2" "$3" "$5"; then
+            if pg_has "$2" "$3" "$4"; then
+                die "both the $1 $4 and the $1 $5 exist, so it is not clear which one holds the data. Remove the one that does not, then re-run."
+            fi
+            log "  $1 already renamed to $5"
+        elif pg_has "$2" "$3" "$4"; then
+            psql_super -c "ALTER $(printf '%s' "$1" | tr '[:lower:]' '[:upper:]') \"$4\" RENAME TO \"$5\";" >/dev/null
+            log "  $1 $4 -> $5"
+        else
+            die "neither the $1 $4 nor the $1 $5 exists in $PG_POD"
+        fi
+    }
+    rename_pg database pg_database datname "$PG_DB" "$DST_TYPE"
+    rename_pg role pg_roles rolname "$PG_USER" "$DST_TYPE"
 
     # A role rename clears an md5 password, because the role name is its salt.
     # scram-sha-256, which is the default here, is unaffected, so the password
