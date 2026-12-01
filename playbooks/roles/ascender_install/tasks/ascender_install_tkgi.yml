@@ -1,8 +1,3 @@
-- name: Resolve which API kind this deployment is managed through
-  ansible.builtin.include_role:
-    name: common
-    tasks_from: resolve_cr_kind
-
 - name: Set kubeconfig path for tkgi platform
   ansible.builtin.set_fact:
     kubeconfig_path: "{{ TKGI_KUBECONFIG_PATH | default(lookup('env', 'KUBECONFIG'), true) | default(lookup('env', 'HOME') + '/.kube/config', true) }}"
@@ -24,6 +19,18 @@
 - name: Set kubeconfig context for tkgi platform
   ansible.builtin.set_fact:
     tkgi_k8s_context: "{{ TKGI_K8S_CONTEXT | default(current_context.stdout, true) }}"
+
+# Asked of the cluster this platform selected, so after its kubeconfig and
+# context are known, and through them rather than the default kubeconfig.
+- name: Resolve which API kind this deployment is managed through
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: resolve_cr_kind
+    apply:
+      module_defaults:
+        group/kubernetes.core.k8s:
+          kubeconfig: "{{ kubeconfig_path }}"
+          context: "{{ tkgi_k8s_context }}"
 
 - name: Retrieve the current time in order to timestamp files
   ansible.builtin.setup:
@@ -192,6 +199,11 @@
   ansible.builtin.include_role:
     name: common
     tasks_from: resolve_cr_kind
+    apply:
+      module_defaults:
+        group/kubernetes.core.k8s:
+          kubeconfig: "{{ kubeconfig_path }}"
+          context: "{{ tkgi_k8s_context }}"
 
 - name: Set postgres deployment mode for tkgi install
   ansible.builtin.set_fact:
