@@ -10,7 +10,8 @@
 #      the old operator Deployment. Both operators contend for one leader lease,
 #      and the old one does not watch the Ascender kind, so it has to go before
 #      anything relies on the new one.
-#   2. The new operator reconciles the existing AWX and upgrades the managed
+#   2. The new operator reconciles the existing AWX, which awx_to_ascender_prepare.yml
+#      gave the new spec before the operator was applied, and upgrades the managed
 #      postgres (15 to 18) by pg_dump and pg_restore. That starts only from a
 #      running pod of the old StatefulSet, so the move must not begin until the
 #      upgrade is finished: the move deletes that StatefulSet.

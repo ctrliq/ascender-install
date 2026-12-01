@@ -39,6 +39,9 @@
     - "{{ playbook_dir }}/../offline/images/ascender-operator*.tar"
   when: k8s_offline | default(false) | bool
 
+- name: Give an install made by an earlier operator the new spec before the new operator sees it
+  ansible.builtin.include_tasks: awx_to_ascender_prepare.yml
+
 - name: Install Ascender Operator with Kustomize
   kubernetes.core.k8s:
     definition: "{{ lookup('kubernetes.core.kustomize', dir=tmp_dir) }}"
