@@ -15,7 +15,7 @@
   kubernetes.core.k8s_info:
     api_version: awx.ansible.com/v1beta1
     kind: AWX
-    name: ascender-app
+    name: "{{ ascender_instance_name | default('ascender-app') }}"
     namespace: "{{ ASCENDER_NAMESPACE }}"
     verify_ssl: false
   register: _awx_cr_before
@@ -44,11 +44,11 @@
 
     # The same spec the Ascender resource is applied with at the end, so the
     # migration carries it across unchanged.
-    - name: Apply the new spec to AWX/ascender-app
+    - name: Apply the new spec to the existing AWX
       kubernetes.core.k8s:
         state: present
         definition: >-
           {{ lookup('ansible.builtin.template', 'ascender-deployment/ascender-deployment-' ~ k8s_platform ~ '.yml')
-             | from_yaml_all | select | selectattr('kind', 'equalto', 'Ascender') | first
+             | from_yaml_all | select | selectattr('kind', 'in', ['AWX', 'Ascender']) | first
              | combine({'apiVersion': 'awx.ansible.com/v1beta1', 'kind': 'AWX'}) }}
         verify_ssl: false

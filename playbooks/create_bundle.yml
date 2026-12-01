@@ -31,7 +31,7 @@
         tag: "{{ ASCENDER_VERSION }}"
         type: ascender
       - name: postgres
-        path: quay.io/sclorg/postgresql-15-c9s
+        path: quay.io/sclorg/postgresql-18-c9s
         tag: latest
         type: ascender
       - name: valkey

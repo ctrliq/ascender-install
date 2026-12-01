@@ -108,8 +108,8 @@ spec:
       - https://{{ ASCENDER_HOSTNAME }}
 {% if ASCENDER_MESH_HOSTNAME is defined %}
 ---
-apiVersion: awx.ansible.com/v1alpha1
-kind: AWXMeshIngress
+apiVersion: ascender.ansible.com/v1alpha1
+kind: AscenderMeshIngress
 metadata:
   name: ascender-app-mesh
   namespace: {{ ASCENDER_NAMESPACE }}

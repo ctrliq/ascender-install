@@ -15,8 +15,18 @@
 #      postgres (15 to 18) by pg_dump and pg_restore. That starts only from a
 #      running pod of the old StatefulSet, so the move must not begin until the
 #      upgrade is finished: the move deletes that StatefulSet.
-#   3. migrate-awx-to-ascender.sh moves AWX/ascender-app to Ascender/ascender-app
-#      and renames the managed database and role from awx to ascender.
+#   3. Any AWXMeshIngress for the deployment is saved and deleted. Its finalizer
+#      deregisters the mesh instance by finding the task pod under the AWX
+#      labels, which the move replaces, so it has to go first.
+#   4. migrate-awx-to-ascender.sh moves the AWX to the Ascender kind and renames
+#      the managed database and role from awx to ascender.
+#   5. The saved mesh ingresses are created again as AscenderMeshIngress.
+#
+# k8s_cr_kind set to AWX keeps the deployment on the AWX kind and skips 3 to 5.
+
+- name: Set the name of the deployment being moved
+  ansible.builtin.set_fact:
+    _awx_migration_name: "{{ ascender_instance_name | default('ascender-app') }}"
 
 - name: Remove the operator objects left under the old awx-operator- prefix
   ansible.builtin.command:
@@ -32,7 +42,7 @@
   kubernetes.core.k8s_info:
     api_version: awx.ansible.com/v1beta1
     kind: AWX
-    name: ascender-app
+    name: "{{ _awx_migration_name }}"
     namespace: "{{ ASCENDER_NAMESPACE }}"
     verify_ssl: false
   register: _awx_cr
@@ -41,7 +51,7 @@
   kubernetes.core.k8s_info:
     api_version: ascender.ansible.com/v1beta1
     kind: Ascender
-    name: ascender-app
+    name: "{{ _awx_migration_name }}"
     namespace: "{{ ASCENDER_NAMESPACE }}"
     verify_ssl: false
   register: _ascender_cr
@@ -66,27 +76,28 @@
     _awx_migration_fresh: >-
       {{ (_awx_cr.resources | default([]) | length > 0)
          and (_ascender_cr.resources | default([]) | length == 0)
-         and not (_migration_started.stat.exists and not _migration_done.stat.exists) }}
+         and not (_migration_started.stat.exists and not _migration_done.stat.exists)
+         and (k8s_cr_kind | default('')) != 'AWX' }}
 
 - name: Stop if both kinds exist and no migration explains it
   ansible.builtin.fail:
     msg: >-
-      Both AWX/ascender-app and Ascender/ascender-app exist in {{ ASCENDER_NAMESPACE }},
-      and {{ awx_to_ascender_state_dir }} holds no migration that stopped part way.
-      The operator will not reconcile either while the other exists. Remove the one
-      that is not in use, then run the installer again.
+      Both AWX/{{ _awx_migration_name }} and Ascender/{{ _awx_migration_name }} exist in
+      {{ ASCENDER_NAMESPACE }}, and {{ awx_to_ascender_state_dir }} holds no migration
+      that stopped part way. The operator will not reconcile either while the other
+      exists. Remove the one that is not in use, then run the installer again.
   when:
     - _awx_cr.resources | default([]) | length > 0
     - _ascender_cr.resources | default([]) | length > 0
     - not _awx_migration_resume | bool
 
-- name: Wait for the operator to finish any postgres upgrade, then move AWX/ascender-app
+- name: Wait for the operator to finish any postgres upgrade, and set the mesh ingresses aside
   when: _awx_migration_fresh | bool
   block:
     - name: Read the postgres configuration
       kubernetes.core.k8s_info:
         kind: Secret
-        name: ascender-app-postgres-configuration
+        name: "{{ _awx_migration_name }}-postgres-configuration"
         namespace: "{{ ASCENDER_NAMESPACE }}"
         verify_ssl: false
       register: _pg_secret
@@ -98,8 +109,8 @@
           {{ (_pg_secret.resources | default([]) | length > 0)
              and ((_pg_secret.resources[0].data.type | default('') | b64decode) == 'managed') }}
 
-    # Done when ascender-app-postgres-<version> is the only postgres StatefulSet
-    # and it is ready. While the operator upgrades, both exist; before it starts,
+    # Done when <name>-postgres-<version> is the only postgres StatefulSet and
+    # it is ready. While the operator upgrades, both exist; before it starts,
     # only the old one does.
     - name: "Wait for the operator to move postgres to {{ awx_to_ascender_pg_version }} (this may take a while on a large database)"
       kubernetes.core.k8s_info:
@@ -110,11 +121,11 @@
       until:
         - >-
           (_pg_sts.resources | map(attribute='metadata.name')
-           | select('match', '^ascender-app-postgres-[0-9]+$') | list)
-          == ['ascender-app-postgres-' ~ awx_to_ascender_pg_version]
+           | select('match', '^' ~ _awx_migration_name ~ '-postgres-[0-9]+$') | list)
+          == [_awx_migration_name ~ '-postgres-' ~ awx_to_ascender_pg_version]
         - >-
           (_pg_sts.resources
-           | selectattr('metadata.name', 'equalto', 'ascender-app-postgres-' ~ awx_to_ascender_pg_version)
+           | selectattr('metadata.name', 'equalto', _awx_migration_name ~ '-postgres-' ~ awx_to_ascender_pg_version)
            | map(attribute='status.readyReplicas', default=0) | list) == [1]
       retries: "{{ awx_to_ascender_pg_upgrade_retries }}"
       delay: 10
@@ -137,14 +148,57 @@
       retries: 60
       delay: 10
       loop:
-        - ascender-app-web
-        - ascender-app-task
+        - "{{ _awx_migration_name }}-web"
+        - "{{ _awx_migration_name }}-task"
 
-- name: Move AWX/ascender-app to the Ascender kind (Ascender is down until this finishes)
+    - name: Look for mesh ingresses made for the AWX
+      kubernetes.core.k8s_info:
+        api_version: awx.ansible.com/v1alpha1
+        kind: AWXMeshIngress
+        namespace: "{{ ASCENDER_NAMESPACE }}"
+        verify_ssl: false
+      register: _awx_meshes
+
+    - name: Note the mesh ingresses that belong to this deployment
+      ansible.builtin.set_fact:
+        _awx_meshes_to_move: >-
+          {{ _awx_meshes.resources | default([])
+             | selectattr('spec.deployment_name', 'defined')
+             | selectattr('spec.deployment_name', 'equalto', _awx_migration_name)
+             | list }}
+
+    - name: Create the state directory
+      ansible.builtin.file:
+        path: "{{ awx_to_ascender_state_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Save the mesh ingresses, so that a resumed run can still recreate them
+      ansible.builtin.copy:
+        content: "{{ _awx_meshes_to_move | to_nice_json }}"
+        dest: "{{ awx_to_ascender_state_dir }}/meshingresses.json"
+        mode: "0600"
+      when: _awx_meshes_to_move | length > 0
+
+    - name: Delete the AWX mesh ingresses while their finalizer can still find the task pod
+      kubernetes.core.k8s:
+        state: absent
+        api_version: awx.ansible.com/v1alpha1
+        kind: AWXMeshIngress
+        name: "{{ item.metadata.name }}"
+        namespace: "{{ ASCENDER_NAMESPACE }}"
+        wait: true
+        wait_timeout: 300
+        verify_ssl: false
+      loop: "{{ _awx_meshes_to_move }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"
+
+- name: Move the AWX to the Ascender kind (Ascender is down until this finishes)
   ansible.builtin.command:
     cmd: >-
       bash {{ role_path }}/files/awx-to-ascender/migrate-awx-to-ascender.sh
-      -n {{ ASCENDER_NAMESPACE }} ascender-app
+      -n {{ ASCENDER_NAMESPACE }} {{ _awx_migration_name }}
       --apply
       --state-dir {{ awx_to_ascender_state_dir }}
       --expect-pg-version {{ awx_to_ascender_pg_version }}
@@ -157,4 +211,30 @@
 - name: Show what the migration did
   ansible.builtin.debug:
     var: _awx_migration.stdout_lines
+  when: _awx_migration is changed
+
+- name: Look for mesh ingresses set aside by the migration
+  ansible.builtin.stat:
+    path: "{{ awx_to_ascender_state_dir }}/meshingresses.json"
+  register: _saved_meshes
+  when: _awx_migration is changed
+
+- name: Create the mesh ingresses again under the Ascender kind
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: ascender.ansible.com/v1alpha1
+      kind: AscenderMeshIngress
+      metadata:
+        name: "{{ item.metadata.name }}"
+        namespace: "{{ ASCENDER_NAMESPACE }}"
+        labels: "{{ item.metadata.labels | default({}) }}"
+      spec: "{{ item.spec }}"
+    verify_ssl: false
+  # loop is evaluated before when, so the file is only read when it is there.
+  loop: >-
+    {{ (lookup('ansible.builtin.file', awx_to_ascender_state_dir ~ '/meshingresses.json') | from_json)
+       if (_saved_meshes.stat.exists | default(false)) else [] }}
+  loop_control:
+    label: "{{ item.metadata.name }}"
   when: _awx_migration is changed
