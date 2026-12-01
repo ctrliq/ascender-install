@@ -1,0 +1,133 @@
+---
+# Which API kind this deployment is managed through.
+#
+# The operator serves the same four resources under two groups: awx.ansible.com
+# with AWX, and ascender.ansible.com with Ascender. They are separate objects
+# rather than aliases, and both name every object they manage from the same
+# deployment_type, so one deployment is managed through one of them, never both.
+#
+# A new install gets the Ascender kind. An AWX that still exists keeps the AWX
+# kind, because changing the kind of a running deployment is an ownership swap,
+# which is what the operator's hack/migrate-awx-to-ascender.sh is for.
+# The installer runs that swap, ascender_install/tasks/awx_to_ascender.yml,
+# before this is asked the second time, unless k8s_cr_kind is AWX, so by then
+# there is no AWX left to keep. An operator too old to serve the group gets AWX
+# as well, since the kind would otherwise not exist.
+#
+# Both questions are asked of the CustomResourceDefinition API. That kind always
+# resolves, so an absent CRD comes back as an empty list rather than an error,
+# and the task is left to fail normally on a real one: guessing the kind from a
+# question the cluster never answered is not something to do quietly.
+#
+# Reading CustomResourceDefinitions is cluster scoped, so a user who only holds
+# a namespace is refused it. Setting k8s_cr_kind to AWX or Ascender skips both
+# lookups and takes that kind as given, which is how a namespace-only install
+# is told the kind its cluster administrator installed. It is a separate name
+# from ascender_cr_kind because this file sets that one, and a second include
+# in the same run would otherwise mistake its own earlier answer for the
+# caller's.
+
+- name: Check the kind given in k8s_cr_kind
+  ansible.builtin.assert:
+    that:
+      - k8s_cr_kind in ['AWX', 'Ascender']
+    fail_msg: "k8s_cr_kind must be AWX or Ascender, not {{ k8s_cr_kind }}"
+    quiet: true
+  when: k8s_cr_kind | default('') | length > 0
+
+- name: Look up which deployment CRDs the operator serves
+  kubernetes.core.k8s_info:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    name: "{{ item }}"
+    verify_ssl: false
+  register: _deployment_crds
+  loop:
+    - awxs.awx.ansible.com
+    - ascenders.ascender.ansible.com
+  when: k8s_cr_kind | default('') | length == 0
+
+- name: Note which groups are served
+  ansible.builtin.set_fact:
+    _awx_crd_present: "{{ (_deployment_crds.results[0].resources | length) > 0 }}"
+    _ascender_crd_present: "{{ (_deployment_crds.results[1].resources | length) > 0 }}"
+  when: k8s_cr_kind | default('') | length == 0
+
+- name: Look for a deployment already managed through the AWX kind
+  kubernetes.core.k8s_info:
+    api_version: awx.ansible.com/v1beta1
+    kind: AWX
+    name: "{{ ascender_instance_name }}"
+    namespace: "{{ ASCENDER_NAMESPACE }}"
+    verify_ssl: false
+  register: _existing_awx_cr
+  when:
+    - k8s_cr_kind | default('') | length == 0
+    - _awx_crd_present | bool
+
+- name: Decide which kind to use
+  ansible.builtin.set_fact:
+    _existing_awx: "{{ (_existing_awx_cr.resources | default([]) | length) > 0 }}"
+    _use_awx_kind: >-
+      {{ ((_existing_awx_cr.resources | default([]) | length) > 0)
+         or (not _ascender_crd_present | bool) }}
+  when: k8s_cr_kind | default('') | length == 0
+
+- name: Take the kind given in k8s_cr_kind
+  ansible.builtin.set_fact:
+    _existing_awx: false
+    _use_awx_kind: "{{ k8s_cr_kind == 'AWX' }}"
+  when: k8s_cr_kind | default('') | length > 0
+
+- name: Set the kinds for this run
+  ansible.builtin.set_fact:
+    ascender_cr_api_version: "{{ 'awx.ansible.com/v1beta1' if _use_awx_kind | bool else 'ascender.ansible.com/v1beta1' }}"
+    ascender_cr_kind: "{{ 'AWX' if _use_awx_kind | bool else 'Ascender' }}"
+    ascender_backup_kind: "{{ 'AWXBackup' if _use_awx_kind | bool else 'AscenderBackup' }}"
+    ascender_restore_kind: "{{ 'AWXRestore' if _use_awx_kind | bool else 'AscenderRestore' }}"
+    ascender_mesh_ingress_kind: "{{ 'AWXMeshIngress' if _use_awx_kind | bool else 'AscenderMeshIngress' }}"
+    ascender_mesh_ingress_api_version: "{{ 'awx.ansible.com/v1alpha1' if _use_awx_kind | bool else 'ascender.ansible.com/v1alpha1' }}"
+    ascender_deployment_type: "{{ 'awx' if _use_awx_kind | bool else 'ascender' }}"
+    ascender_managed_by: "{{ 'awx-operator' if _use_awx_kind | bool else 'ascender-operator' }}"
+
+- name: Look for the operator deployment under both of its names
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ item }}"
+    namespace: "{{ ASCENDER_NAMESPACE }}"
+    verify_ssl: false
+  register: _operator_deployments
+  loop:
+    - ascender-operator-controller-manager
+    - awx-operator-controller-manager
+
+# ascender-operator#54 renames the operator's own objects. Both names exist at
+# once during an upgrade, until the old set is removed, so the new one wins.
+# The old name is used only when it is the only one there: with neither, this
+# run is about to install the operator, and what it installs has the new name.
+# The install tasks wait on that new name directly for the same reason, since
+# this is asked before they apply the operator.
+- name: Name the operator deployment
+  ansible.builtin.set_fact:
+    ascender_operator_deployment: >-
+      {{ 'awx-operator-controller-manager'
+         if ((_operator_deployments.results[0].resources | default([]) | length) == 0
+             and (_operator_deployments.results[1].resources | default([]) | length) > 0)
+         else 'ascender-operator-controller-manager' }}
+
+- name: Report which kind this run will use
+  ansible.builtin.debug:
+    msg: >-
+      Managing {{ ascender_instance_name }} through {{ ascender_cr_kind }}
+      ({{ ascender_cr_api_version }}), {{
+        'as set in k8s_cr_kind'
+        if k8s_cr_kind | default('') | length > 0
+        else 'which is the kind it already exists under'
+        if _existing_awx | bool
+        else (
+          'because this operator does not serve ascender.ansible.com yet'
+          if not _ascender_crd_present | bool
+          else 'the kind new installs use'
+        )
+      }}
