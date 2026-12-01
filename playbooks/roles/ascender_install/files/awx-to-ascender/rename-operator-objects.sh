@@ -77,14 +77,54 @@ for kind in $NAMESPACED; do
         esac
     done < <($KC get "$kind" -o custom-columns=:metadata.name --no-headers 2>/dev/null || true)
 done
-for kind in $CLUSTER; do
-    while read -r name; do
-        [ -n "$name" ] || continue
-        case "$name" in
-            "${OLD_PREFIX}"*) FOUND="${FOUND}${kind}/${name}"$'\n' ;;
-        esac
-    done < <(kubectl get "$kind" -o custom-columns=:metadata.name --no-headers 2>/dev/null || true)
-done
+# Cluster-wide objects are shared with every other operator on the cluster, and
+# one in another namespace may still be the old one. So a binding goes only if
+# it binds nothing but service accounts of this namespace, and a role goes only
+# once nothing left behind still binds it. Without the right to list them all,
+# none of them is touched: that is a cluster administrator's to finish.
+CLUSTER_JSON=""
+if CRBS=$(kubectl get clusterrolebinding -o json 2>/dev/null) \
+   && CRS=$(kubectl get clusterrole -o json 2>/dev/null) \
+   && RBS=$(kubectl get rolebinding --all-namespaces -o json 2>/dev/null); then
+    CLUSTER_JSON=$(printf '{"crbs":%s,"crs":%s,"rbs":%s}' "$CRBS" "$CRS" "$RBS")
+fi
+
+if [ -n "$CLUSTER_JSON" ]; then
+    FOUND="${FOUND}$(printf '%s' "$CLUSTER_JSON" | python3 -c '
+import json, sys
+ns, old = sys.argv[1], sys.argv[2]
+data = json.load(sys.stdin)
+
+def ours(binding):
+    subjects = binding.get("subjects") or []
+    return bool(subjects) and all(
+        s.get("kind") == "ServiceAccount" and s.get("namespace") == ns for s in subjects)
+
+gone = set()
+for crb in data["crbs"]["items"]:
+    name = crb["metadata"]["name"]
+    if name.startswith(old) and ours(crb):
+        gone.add(name)
+        print("clusterrolebinding/" + name)
+
+still_bound = set()
+for crb in data["crbs"]["items"]:
+    if crb["metadata"]["name"] not in gone and crb["roleRef"]["kind"] == "ClusterRole":
+        still_bound.add(crb["roleRef"]["name"])
+for rb in data["rbs"]["items"]:
+    meta = rb["metadata"]
+    leaving = meta["namespace"] == ns and meta["name"].startswith(old)
+    if not leaving and rb["roleRef"]["kind"] == "ClusterRole":
+        still_bound.add(rb["roleRef"]["name"])
+
+for cr in data["crs"]["items"]:
+    name = cr["metadata"]["name"]
+    if name.startswith(old) and name not in still_bound:
+        print("clusterrole/" + name)
+' "$NAMESPACE" "$OLD_PREFIX")"$'\n'
+else
+    log "  cannot list the cluster-wide roles and bindings, so they are left for a cluster administrator"
+fi
 
 FOUND=$(printf '%s' "$FOUND" | sed '/^$/d')
 
@@ -125,4 +165,5 @@ done <<< "$FOUND"
 
 
 step "Done"
-log "  the old $OLD_PREFIX objects are gone, and ${NEW_PREFIX}controller-manager is the only operator left."
+log "  the old $OLD_PREFIX objects of $NAMESPACE are gone, and ${NEW_PREFIX}controller-manager is the only operator left in it."
+log "  Cluster-wide $OLD_PREFIX objects still in use elsewhere were kept, and go with the last namespace that uses them."
