@@ -64,17 +64,17 @@
   retries: 30
   delay: 10
 
-- name: Drop AWX database
+- name: Drop the database the backup is restored into
   kubernetes.core.k8s_exec:
     namespace: "{{ ascender.namespace }}"
     pod: "{{ pg_statefulset.resources[0].metadata.name }}-0"
-    command: bash -c 'psql -c "DROP DATABASE awx WITH (FORCE);"'
+    command: bash -c 'psql -c "DROP DATABASE {{ pg_database }} WITH (FORCE);"'
 
-- name: Create empty AWX database
+- name: Create it again, empty, owned by its user
   kubernetes.core.k8s_exec:
     namespace: "{{ ascender.namespace }}"
     pod: "{{ pg_statefulset.resources[0].metadata.name }}-0"
-    command: bash -c 'psql -c "CREATE DATABASE awx WITH OWNER = awx;"'
+    command: bash -c 'psql -c "CREATE DATABASE {{ pg_database }} WITH OWNER = {{ pg_username }};"'
 
 - name: Tune postgres for fast restore
   kubernetes.core.k8s_exec:
