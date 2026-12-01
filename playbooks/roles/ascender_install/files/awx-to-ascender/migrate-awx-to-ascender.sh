@@ -344,6 +344,11 @@ else
     step "Saving state to $STATE_DIR"
     mkdir -p "$STATE_DIR"
     chmod 700 "$STATE_DIR"
+    # A fresh save may reuse the directory of an earlier run, such as a rollback
+    # reusing the forward migration's. Its source.json would still say there is a
+    # run to resume until the new one replaces it, so a save stopped before then
+    # would leave --resume working from that older snapshot. It goes first.
+    rm -f "$STATE_DIR/source.json" "$STATE_DIR/source.json.tmp"
     # source.json is what says there is a run to resume, to this script and to
     # the installer, so it appears last and whole: a run stopped before then
     # leaves nothing that asks for --resume.
