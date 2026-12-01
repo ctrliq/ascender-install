@@ -116,6 +116,9 @@
       - --context={{ tkgi_k8s_context }}
       - --minify
       - --flatten
+      # Credentials as they are, not redacted. --flatten already implies it,
+      # but this copy is only any use with them, so it is said outright.
+      - --raw
   register: _tkgi_move_kubeconfig
   changed_when: false
   no_log: true
