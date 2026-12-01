@@ -407,14 +407,16 @@ else
     rename_pg database pg_database datname "$PG_DB" "$DST_TYPE"
     rename_pg role pg_roles rolname "$PG_USER" "$DST_TYPE"
 
-    # A role rename clears an md5 password, because the role name is its salt.
-    # scram-sha-256, which is the default here, is unaffected, so the password
-    # is only rewritten when it has to be.
-    ENC=$(psql_super -tAc "select case when rolpassword like 'md5%' then 'md5' else 'other' end from pg_authid where rolname='${DST_TYPE}'" | tr -d '[:space:]')
-    if [ "$ENC" = "md5" ] || [ -z "$ENC" ]; then
+    # A role rename clears an md5 password, because the role name is its salt:
+    # the role is left with no password at all. scram-sha-256, which is the
+    # default here, is unaffected, so the password is only rewritten when the
+    # role has none or still has an md5 one. Asking after the rename, rather
+    # than before, also catches a resumed run whose rename already cleared it.
+    ENC=$(psql_super -tAc "select case when rolpassword is null or rolpassword like 'md5%' then 'reset' else 'keep' end from pg_authid where rolname='${DST_TYPE}'" | tr -d '[:space:]')
+    if [ "$ENC" != "keep" ]; then
         PW=$($KC get secret "$PG_SECRET" -o jsonpath='{.data.password}' | base64 -d)
-        psql_super -c "ALTER ROLE \"${DST_TYPE}\" WITH PASSWORD '${PW}';" >/dev/null
-        log "  password rewritten, the old one was md5 salted with the old role name"
+        psql_super -c "ALTER ROLE \"${DST_TYPE}\" WITH PASSWORD '${PW//\'/\'\'}';" >/dev/null
+        log "  password rewritten from $PG_SECRET, the rename had cleared the md5 one"
     fi
 fi
 
