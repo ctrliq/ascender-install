@@ -318,11 +318,15 @@ if $RESUME; then
 else
     step "Saving state to $STATE_DIR"
     mkdir -p "$STATE_DIR"
-    $KC get "$SRC_RES" "$NAME" -o json > "$STATE_DIR/source.json"
+    # source.json is what says there is a run to resume, to this script and to
+    # the installer, so it appears last and whole: a run stopped before then
+    # leaves nothing that asks for --resume.
+    $KC get "$SRC_RES" "$NAME" -o json > "$STATE_DIR/source.json.tmp"
     $KC get secret "$PG_SECRET" -o json > "$STATE_DIR/postgres-configuration.json"
     printf '%s\n' "$INVENTORY" > "$STATE_DIR/inventory.txt"
     printf '%s\n' "$PODS" > "$STATE_DIR/pods.txt"
-    log "  wrote source.json, postgres-configuration.json, inventory.txt, pods.txt"
+    mv -f "$STATE_DIR/source.json.tmp" "$STATE_DIR/source.json"
+    log "  wrote postgres-configuration.json, inventory.txt, pods.txt, source.json"
 fi
 
 
