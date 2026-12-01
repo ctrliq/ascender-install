@@ -197,32 +197,6 @@
   ansible.builtin.set_fact:
     ascender_external_postgres: "{{ ASCENDER_PGSQL_HOST is defined and (ASCENDER_PGSQL_HOST | string | trim | length > 0) }}"
 
-- name: Check for Postgres Pod
-  ansible.builtin.command:
-    argv:
-      - kubectl
-      - --kubeconfig={{ kubeconfig_path }}
-      - --context={{ tkgi_k8s_context }}
-      - get
-      - statefulset
-      - ascender-app-postgres-15
-      - -n
-      - "{{ ASCENDER_NAMESPACE }}"
-      - -o
-      - jsonpath={.spec.template.spec.containers[0].image}
-  register: postgres_statefulset
-  changed_when: false
-  failed_when: false
-  when: not ascender_external_postgres
-
-- name: Check for old postgres install
-  ansible.builtin.fail:
-    msg: Old version of postgres detected. Please run upgrade postgres playbook.  ansible-playbook playbooks/upgrade_postgres.yml
-  when:
-    - not ascender_external_postgres
-    - postgres_statefulset.rc == 0
-    - postgres_statefulset.stdout == "docker.io/postgres:13" or postgres_statefulset.stdout == "docker.io/postgres:15"
-
 - name: Generate manifest to install ascender-app k8s object with timestamp attached, for purposes of deletion later
   ansible.builtin.template:
     src: "ascender-deployment/ascender-deployment-tkgi.yml"
