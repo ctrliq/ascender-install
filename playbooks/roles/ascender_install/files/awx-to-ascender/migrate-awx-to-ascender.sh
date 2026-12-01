@@ -338,6 +338,20 @@ else
 fi
 
 
+# A resumed run that finds $DST_KIND/$NAME already made is past the swap: the
+# apps were stopped, the database renamed and the secret rewritten before it was
+# created, and what runs now is the operator's rebuild. Stopping that again could
+# leave it stopped, since an operator with auto_upgrade false does not reinstall
+# workloads that exist, so this run goes straight to the steps after the swap.
+SWAPPED=false
+if $RESUME && $KC get "$DST_RES" "$NAME" >/dev/null 2>&1; then
+    SWAPPED=true
+fi
+
+if $SWAPPED; then
+    step "Skipping the stop and the rename, $DST_KIND/$NAME already exists and owns the rebuild"
+else   # ------------------------------------- up to the swap, not indented --
+
 # ------------------------------------------------------------ stop the apps --
 
 step "Stopping the web and task deployments"
@@ -437,6 +451,9 @@ print(json.dumps({"data": {"database": enc(name), "username": enc(name)}}))
 ' "$DST_TYPE")" >/dev/null
     log "  $PG_SECRET now says database $DST_TYPE, user $DST_TYPE"
 fi
+
+
+fi     # ------------------------------------------- end of: up to the swap --
 
 
 # --------------------------------------------------------- swap the resource --
