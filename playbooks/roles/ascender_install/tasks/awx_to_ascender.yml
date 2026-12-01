@@ -120,8 +120,9 @@
              and ((_pg_secret.resources[0].data.type | default('') | b64decode) == 'managed') }}
 
     # Done when <name>-postgres-<version> is the only postgres StatefulSet and
-    # it is ready. While the operator upgrades, both exist; before it starts,
-    # only the old one does.
+    # it is ready, counting the unversioned <name>-postgres of the oldest
+    # installs as one too. While the operator upgrades, both exist; before it
+    # starts, only the old one does.
     - name: "Wait for the operator to move postgres to {{ awx_to_ascender_pg_version }} (this may take a while on a large database)"
       kubernetes.core.k8s_info:
         kind: StatefulSet
@@ -132,7 +133,7 @@
       until:
         - >-
           (_pg_sts.resources | map(attribute='metadata.name')
-           | select('match', '^' ~ _awx_migration_name ~ '-postgres-[0-9]+$') | list)
+           | select('match', '^' ~ _awx_migration_name ~ '-postgres(-[0-9]+)?$') | list)
           == [_awx_migration_name ~ '-postgres-' ~ awx_to_ascender_pg_version]
         - >-
           (_pg_sts.resources

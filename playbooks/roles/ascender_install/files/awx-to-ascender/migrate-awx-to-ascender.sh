@@ -208,15 +208,18 @@ MANAGED=true
 
 PG_STS=""
 if $MANAGED; then
-    STSES=$($KC get statefulset -o name | sed -n "s|^statefulset.apps/\(${NAME}-postgres-[0-9][0-9]*\)$|\1|p")
+    # <name>-postgres with no version is the oldest naming, which the operator
+    # still upgrades from and then deletes, so it counts as a postgres here too.
+    STSES=$($KC get statefulset -o name | sed -n "s|^statefulset.apps/\(${NAME}-postgres\(-[0-9][0-9]*\)\{0,1\}\)$|\1|p")
     STS_COUNT=$(printf '%s\n' "$STSES" | grep -c . || true)
 
     if [ "$STS_COUNT" -gt 1 ]; then
         die "found $STS_COUNT postgres StatefulSets ($(printf '%s' "$STSES" | tr '\n' ' ')). That is a postgres upgrade still running, or the leftovers of one. Wait for the operator to remove the older one, then re-run."
     elif [ "$STS_COUNT" -eq 1 ]; then
         PG_STS="$STSES"
-        if [ "${PG_STS##*-}" != "$EXPECT_PG_VERSION" ]; then
-            die "$PG_STS is postgres ${PG_STS##*-}, and the operator runs $EXPECT_PG_VERSION. It upgrades the database the next time it reconciles $SRC_KIND/$NAME, and only from a running pod of $PG_STS, which this script would delete. Wait for ${NAME}-postgres-$EXPECT_PG_VERSION to be ready and $PG_STS to be gone, then re-run. If the operator really does run ${PG_STS##*-}, pass --expect-pg-version ${PG_STS##*-}."
+        PG_VER="${PG_STS#"${NAME}-postgres"}"; PG_VER="${PG_VER#-}"
+        if [ "$PG_VER" != "$EXPECT_PG_VERSION" ]; then
+            die "$PG_STS is postgres ${PG_VER:-of the oldest, unversioned naming}, and the operator runs $EXPECT_PG_VERSION. It upgrades the database the next time it reconciles $SRC_KIND/$NAME, and only from a running pod of $PG_STS, which this script would delete. Wait for ${NAME}-postgres-$EXPECT_PG_VERSION to be ready and $PG_STS to be gone, then re-run.${PG_VER:+ If the operator really does run $PG_VER, pass --expect-pg-version $PG_VER.}"
         fi
         $KC get pod "${PG_STS}-0" >/dev/null 2>&1 \
             || die "could not find the postgres pod (looked for ${PG_STS}-0)"
@@ -227,7 +230,7 @@ if $MANAGED; then
         # StatefulSet, and the operator has not rebuilt it yet.
         log "  no postgres StatefulSet yet, and $PG_SECRET already names $DST_TYPE, so the database is done"
     else
-        die "no postgres StatefulSet named ${NAME}-postgres-<version> in $NAMESPACE"
+        die "no postgres StatefulSet named ${NAME}-postgres or ${NAME}-postgres-<version> in $NAMESPACE"
     fi
 else
     log "  $PG_SECRET says type '$PG_TYPE': the database keeps its name '$PG_DB' and user '$PG_USER', and only the resource moves"
