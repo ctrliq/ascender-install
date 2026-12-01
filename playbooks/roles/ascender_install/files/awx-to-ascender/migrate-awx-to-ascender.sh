@@ -41,6 +41,10 @@
 
 set -euo pipefail
 
+# The state directory holds a copy of the postgres secret, password included,
+# so everything this writes is for its owner alone, whatever the caller's umask.
+umask 077
+
 NAMESPACE=""
 NAME=""
 APPLY=false
@@ -315,9 +319,13 @@ rm -f "$STATE_DIR/done"
 
 if $RESUME; then
     step "Reusing the state in $STATE_DIR"
+    # A directory saved by an earlier version, or under a looser umask.
+    chmod 700 "$STATE_DIR"
+    chmod 600 "$STATE_DIR"/*.json 2>/dev/null || true
 else
     step "Saving state to $STATE_DIR"
     mkdir -p "$STATE_DIR"
+    chmod 700 "$STATE_DIR"
     # source.json is what says there is a run to resume, to this script and to
     # the installer, so it appears last and whole: a run stopped before then
     # leaves nothing that asks for --resume.
