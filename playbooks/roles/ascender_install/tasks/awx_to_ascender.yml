@@ -173,6 +173,18 @@
              | selectattr('spec.deployment_name', 'equalto', _awx_migration_name)
              | list }}
 
+    # The state of an earlier, finished migration of this deployment (one
+    # rolled back since) is moved aside whole. Its done marker would let the
+    # mesh ingresses saved below be recreated before this run has moved
+    # anything, and its source.json without that marker would ask for a resume.
+    - name: Set aside the state of an earlier migration that finished
+      ansible.builtin.command:
+        argv:
+          - mv
+          - "{{ awx_to_ascender_state_dir }}"
+          - "{{ awx_to_ascender_state_dir }}.{{ now(utc=true, fmt='%Y%m%d%H%M%S') }}"
+      when: _migration_done.stat.exists
+
     - name: Create the state directory
       ansible.builtin.file:
         path: "{{ awx_to_ascender_state_dir }}"
@@ -236,11 +248,18 @@
     var: _awx_migration.stdout_lines
   when: _awx_migration is changed
 
+# Recreating them is its own step, not part of this run's migration: a run
+# stopped after the script wrote done, but before this, still has them saved,
+# and the next run, which has nothing left to migrate, recreates them then.
 - name: Look for mesh ingresses set aside by the migration
   ansible.builtin.stat:
     path: "{{ awx_to_ascender_state_dir }}/meshingresses.json"
   register: _saved_meshes
-  when: _awx_migration is changed
+
+- name: Look for the migration having finished
+  ansible.builtin.stat:
+    path: "{{ awx_to_ascender_state_dir }}/done"
+  register: _migration_finished
 
 - name: Create the mesh ingresses again under the Ascender kind
   kubernetes.core.k8s:
@@ -258,7 +277,19 @@
   # loop is evaluated before when, so the file is only read when it is there.
   loop: >-
     {{ (lookup('ansible.builtin.file', awx_to_ascender_state_dir ~ '/meshingresses.json') | from_json)
-       if (_saved_meshes.stat.exists | default(false)) else [] }}
+       if (_saved_meshes.stat.exists and _migration_finished.stat.exists) else [] }}
   loop_control:
     label: "{{ item.metadata.name }}"
-  when: _awx_migration is changed
+
+# Set aside rather than deleted, so the definitions stay with the rest of the
+# migration's state, and so a later run does not create them again.
+- name: Mark the saved mesh ingresses as recreated
+  ansible.builtin.command:
+    argv:
+      - mv
+      - -f
+      - "{{ awx_to_ascender_state_dir }}/meshingresses.json"
+      - "{{ awx_to_ascender_state_dir }}/meshingresses.recreated.json"
+  when:
+    - _saved_meshes.stat.exists
+    - _migration_finished.stat.exists
