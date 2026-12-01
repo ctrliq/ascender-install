@@ -47,6 +47,13 @@
     verify_ssl: false
     kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
   register: _awx_cr
+  # A namespace-only user may never have been granted the awx.ansible.com
+  # resources, which a new install does not need, and then has no AWX to move.
+  # Any other error, or that one elsewhere, still stops the run.
+  failed_when:
+    - _awx_cr.failed | default(false)
+    - not ((ocp_namespace_only | default(false) | bool)
+           and ((_awx_cr.msg | default('')) is search('Forbidden|forbidden|"code":403')))
 
 - name: Look for an Ascender resource
   kubernetes.core.k8s_info:
