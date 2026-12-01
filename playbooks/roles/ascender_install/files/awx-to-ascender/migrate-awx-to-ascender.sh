@@ -441,15 +441,22 @@ else
     log "  $SRC_KIND/$NAME deleted, children orphaned"
 fi
 
-step "Removing what cannot be relabelled in place"
+# The removal below comes before $DST_KIND/$NAME is created, so finding it
+# means the removal is done, and what is there now is the operator's rebuild
+# under the new names. Removing that again would only stop it a second time.
+if $KC get "$DST_RES" "$NAME" >/dev/null 2>&1; then
+    step "Skipping the removal, $DST_KIND/$NAME already exists and owns the rebuild"
+else
+    step "Removing what cannot be relabelled in place"
 
-for ref in $RECREATE; do
-    if $KC get "$ref" >/dev/null 2>&1; then
-        $KC delete "$ref" --wait=true >/dev/null
-        log "  deleted $ref"
-    fi
-done
-log "  the volume claims were not touched: $($KC get pvc -o name | tr '\n' ' ')"
+    for ref in $RECREATE; do
+        if $KC get "$ref" >/dev/null 2>&1; then
+            $KC delete "$ref" --wait=true >/dev/null
+            log "  deleted $ref"
+        fi
+    done
+    log "  the volume claims were not touched: $($KC get pvc -o name | tr '\n' ' ')"
+fi
 
 step "Creating $DST_KIND/$NAME"
 
