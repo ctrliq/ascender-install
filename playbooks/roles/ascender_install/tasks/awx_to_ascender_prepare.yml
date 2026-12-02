@@ -1,0 +1,75 @@
+# Run before the new operator is applied, on an install made as an AWX.
+#
+# The new operator reconciles the existing AWX as soon as it starts, and takes
+# its images from that AWX's spec: postgres_image, image_version and the rest
+# that the earlier installer wrote. Left alone, it upgrades postgres into a
+# StatefulSet named for 18 running the 15 image, and brings web and task back on
+# the old Ascender image, which the new operator's templates no longer fit. So
+# the AWX gets the new spec first.
+#
+# The old operator must not see that spec: it would put the new postgres image
+# on its own StatefulSet over the old data directory. It is scaled to zero
+# before the spec changes, and rename-operator-objects.sh removes it later.
+
+# Everything from here on is for operator 25.7.0 or later: its postgres 18
+# spec, its ascender-operator-* names. A config that still pins an earlier
+# operator would have this stop that operator and hand it a spec it cannot
+# run, then have kustomize bring it back to reconcile it, putting postgres 18
+# on a postgres 15 data directory. Only a release number is judged: a commit
+# or branch, as used for testing, is taken as given.
+- name: Check that the operator being installed is 25.7.0 or later
+  ansible.builtin.assert:
+    that: >-
+      not ((ASCENDER_OPERATOR_VERSION | string) is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+           and (ASCENDER_OPERATOR_VERSION | string) is version('25.7.0', '<'))
+    fail_msg: >-
+      ASCENDER_OPERATOR_VERSION is {{ ASCENDER_OPERATOR_VERSION }}, but this installer is for
+      operator 25.7.0 or later. Remove the setting from custom.config.yml to use the
+      installer's default, or set it to 25.7.0 or later. Nothing has been changed.
+    quiet: true
+
+- name: Look for an AWX resource made by an earlier install
+  kubernetes.core.k8s_info:
+    api_version: awx.ansible.com/v1beta1
+    kind: AWX
+    name: "{{ ascender_instance_name | default('ascender-app') }}"
+    namespace: "{{ ASCENDER_NAMESPACE }}"
+    verify_ssl: false
+    kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
+  register: _awx_cr_before
+
+- name: Give the existing AWX the new spec, with the old operator stopped
+  when: _awx_cr_before.resources | default([]) | length > 0
+  block:
+    - name: Look for the old operator
+      kubernetes.core.k8s_info:
+        kind: Deployment
+        name: awx-operator-controller-manager
+        namespace: "{{ ASCENDER_NAMESPACE }}"
+        verify_ssl: false
+        kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
+      register: _old_operator
+
+    - name: Stop the old operator, so that it never reconciles the new spec
+      kubernetes.core.k8s_scale:
+        kind: Deployment
+        name: awx-operator-controller-manager
+        namespace: "{{ ASCENDER_NAMESPACE }}"
+        replicas: 0
+        wait: true
+        wait_timeout: 120
+        verify_ssl: false
+        kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"
+      when: _old_operator.resources | default([]) | length > 0
+
+    # The same spec the Ascender resource is applied with at the end, so the
+    # migration carries it across unchanged.
+    - name: Apply the new spec to the existing AWX
+      kubernetes.core.k8s:
+        state: present
+        definition: >-
+          {{ lookup('ansible.builtin.template', 'ascender-deployment/ascender-deployment-' ~ k8s_platform ~ '.yml')
+             | from_yaml_all | select | selectattr('kind', 'in', ['AWX', 'Ascender']) | first
+             | combine({'apiVersion': 'awx.ansible.com/v1beta1', 'kind': 'AWX'}) }}
+        verify_ssl: false
+        kubeconfig: "{{ awx_to_ascender_kubeconfig | default(omit) }}"

@@ -1,0 +1,26 @@
+---
+# The database and user the backup is restored into. The operator names a
+# managed database after the deployment's kind, awx for an AWX and ascender for
+# an Ascender, and writes both into this secret, so they are read from it.
+
+- name: Read the postgres configuration secret
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    name: "{{ ascender.instance }}-postgres-configuration"
+    namespace: "{{ ascender.namespace }}"
+  register: _pg_config
+  no_log: true
+
+- name: Check the secret is there
+  ansible.builtin.assert:
+    that: _pg_config.resources | length == 1
+    fail_msg: >-
+      No secret {{ ascender.instance }}-postgres-configuration in {{ ascender.namespace }},
+      so the database to restore into is not known. Install Ascender there first.
+    quiet: true
+
+- name: Note the database and user
+  ansible.builtin.set_fact:
+    pg_database: "{{ _pg_config.resources[0].data.database | b64decode }}"
+    pg_username: "{{ _pg_config.resources[0].data.username | b64decode }}"

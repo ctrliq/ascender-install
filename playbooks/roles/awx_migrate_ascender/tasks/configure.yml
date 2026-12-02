@@ -5,8 +5,8 @@
 
 - name: Get Ascender hostname
   kubernetes.core.k8s_info:
-    kind: AWX
-    api_version: awx.ansible.com/v1beta1
+    kind: "{{ ascender_cr_kind }}"
+    api_version: "{{ ascender_cr_api_version }}"
     name: "{{ ascender.instance }}"
     namespace: "{{ ascender.namespace }}"
   register: ascender_hostname

@@ -24,6 +24,27 @@ ASCENDER_IMAGE: ghcr.io/ctrliq/ascender
 ASCENDER_VERSION: latest
 
 # The version of the Ascender Operator used to install Ascender and its components
-ASCENDER_OPERATOR_VERSION: 25.6.3
+ASCENDER_OPERATOR_VERSION: 25.7.0
 
 k8s_container_registry: ghcr.io/ctrliq
+
+# Moving an install made before operator 25.7.0 from the AWX kind to the
+# Ascender kind (tasks/awx_to_ascender.yml). k8s_cr_kind: AWX skips the move.
+#
+# The postgres major the operator runs, its supported_pg_version. The move
+# waits for the operator to have upgraded the managed database to it.
+awx_to_ascender_pg_version: 18
+# How long to wait for that upgrade, in tries 10 seconds apart. pg_dump and
+# pg_restore take as long as the database is large.
+awx_to_ascender_pg_upgrade_retries: 360
+# Where the migration keeps what it needs to resume or roll back, one directory
+# per namespace and deployment, so that a stopped migration in one namespace is
+# never resumed against another. Kept beside the other install artifacts so
+# that it survives a reboot.
+awx_to_ascender_state_dir: "{{ tmp_dir }}/awx-to-ascender/{{ ASCENDER_NAMESPACE }}/{{ ascender_instance_name | default('ascender-app') }}"
+# awx_to_ascender_kubeconfig, left unset, means ~/.kube/config, the one the
+# playbooks give the Kubernetes modules through K8S_AUTH_KUBECONFIG, so that
+# the scripts and the modules always reach the same cluster. A platform that
+# reaches its cluster some other way sets it to a kubeconfig whose current
+# context is that cluster, as tkgi does: the scripts run plain kubectl, so a
+# context cannot be passed to them separately.

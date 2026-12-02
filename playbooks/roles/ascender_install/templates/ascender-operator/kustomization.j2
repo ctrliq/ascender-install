@@ -9,9 +9,12 @@ resources:
   - github.com/ctrliq/ascender-operator/config/default?ref={{ ASCENDER_OPERATOR_VERSION }}
 {% endif %}
 
-# Set the image tags to match the git version from above
+# Set the image tag to match the git version from above. name has to be the
+# image as the operator's config/manager names it, or kustomize skips this
+# silently and the operator runs :latest. A mirror goes in newName.
 images:
-  - name: {{ k8s_container_registry | default("ghcr.io/ctrliq", true)  ~ "/ascender-operator" }}
+  - name: ghcr.io/ctrliq/ascender-operator
+    newName: {{ k8s_container_registry | default("ghcr.io/ctrliq", true)  ~ "/ascender-operator" }}
     newTag: {{ ASCENDER_OPERATOR_VERSION }}
 
 # Specify a custom namespace in which to install Ascender

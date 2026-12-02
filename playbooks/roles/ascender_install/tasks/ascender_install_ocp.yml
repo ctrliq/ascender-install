@@ -1,3 +1,8 @@
+- name: Resolve which API kind this deployment is managed through
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: resolve_cr_kind
+
 - name: Retrieve the current time in order to timestamp files
   ansible.builtin.setup:
     gather_subset:
@@ -27,6 +32,9 @@
     dest: "{{ tmp_dir }}/"
     remote_src: true
   when: k8s_offline | default(false) | bool
+
+- name: Give an install made by an earlier operator the new spec before the new operator sees it
+  ansible.builtin.include_tasks: awx_to_ascender_prepare.yml
 
 - name: Install Ascender Operator with Kustomize
   kubernetes.core.k8s:
@@ -98,11 +106,22 @@
   kubernetes.core.k8s_info:
     kind: Deployment
     wait: true
-    name: awx-operator-controller-manager
+    name: ascender-operator-controller-manager
     namespace: "{{ ASCENDER_NAMESPACE }}"
     wait_sleep: 10
     wait_timeout: 360
     verify_ssl: false
+
+- name: Move an install made by an earlier operator onto the Ascender names
+  ansible.builtin.include_tasks: awx_to_ascender.yml
+
+# Asked again now that the new operator's CRDs are installed and any move is
+# done. The first answer came before either: on a new cluster no Ascender CRD
+# existed yet, and on an upgrade the AWX had not moved yet.
+- name: Resolve the kind again for the deployment manifest
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: resolve_cr_kind
 
 - name: Generate manifest to install ascender-app k8s object with timestamp attached, for purposes of deletion later
   ansible.builtin.template:

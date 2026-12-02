@@ -2,6 +2,13 @@
   ansible.builtin.wait_for_connection:
   delay: 15
 
+# The play does not gather facts, since the host may not be reachable until the
+# wait above, and the firewall tasks below need ansible_os_family.
+- name: Gather the facts that tell the OS family apart
+  ansible.builtin.setup:
+    gather_subset:
+      - min
+
 - name: Populate service facts
   ansible.builtin.service_facts:
 
