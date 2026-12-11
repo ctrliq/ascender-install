@@ -11,21 +11,21 @@
 # on its own StatefulSet over the old data directory. It is scaled to zero
 # before the spec changes, and rename-operator-objects.sh removes it later.
 
-# Everything from here on is for operator 25.7.0 or later: its postgres 18
+# Everything from here on is for operator 25.7.1 or later: its postgres 18
 # spec, its ascender-operator-* names. A config that still pins an earlier
 # operator would have this stop that operator and hand it a spec it cannot
 # run, then have kustomize bring it back to reconcile it, putting postgres 18
 # on a postgres 15 data directory. Only a release number is judged: a commit
 # or branch, as used for testing, is taken as given.
-- name: Check that the operator being installed is 25.7.0 or later
+- name: Check that the operator being installed is 25.7.1 or later
   ansible.builtin.assert:
     that: >-
       not ((ASCENDER_OPERATOR_VERSION | string) is match('^[0-9]+\.[0-9]+\.[0-9]+$')
-           and (ASCENDER_OPERATOR_VERSION | string) is version('25.7.0', '<'))
+           and (ASCENDER_OPERATOR_VERSION | string) is version('25.7.1', '<'))
     fail_msg: >-
       ASCENDER_OPERATOR_VERSION is {{ ASCENDER_OPERATOR_VERSION }}, but this installer is for
-      operator 25.7.0 or later. Remove the setting from custom.config.yml to use the
-      installer's default, or set it to 25.7.0 or later. Nothing has been changed.
+      operator 25.7.1 or later. Remove the setting from custom.config.yml to use the
+      installer's default, or set it to 25.7.1 or later. Nothing has been changed.
     quiet: true
 
 - name: Look for an AWX resource made by an earlier install
