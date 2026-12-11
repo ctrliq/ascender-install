@@ -24,11 +24,11 @@ ASCENDER_IMAGE: ghcr.io/ctrliq/ascender
 ASCENDER_VERSION: latest
 
 # The version of the Ascender Operator used to install Ascender and its components
-ASCENDER_OPERATOR_VERSION: 25.7.0
+ASCENDER_OPERATOR_VERSION: 25.7.1
 
 k8s_container_registry: ghcr.io/ctrliq
 
-# Moving an install made before operator 25.7.0 from the AWX kind to the
+# Moving an install made before operator 25.7.1 from the AWX kind to the
 # Ascender kind (tasks/awx_to_ascender.yml). k8s_cr_kind: AWX skips the move.
 #
 # The postgres major the operator runs, its supported_pg_version. The move

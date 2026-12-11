@@ -1,4 +1,4 @@
-# Moves an install made by an operator before 25.7.0 onto the operator's
+# Moves an install made by an operator before 25.7.1 onto the operator's
 # Ascender names. Include it after the new operator is applied and Ready, and
 # before the Ascender resource is applied. On a fresh install, or one already
 # moved, it removes nothing and moves nothing.
