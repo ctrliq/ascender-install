@@ -27,8 +27,8 @@ _extra_hosts = [h.strip() for h in os.environ.get('ASCENDER_ALLOWED_HOSTS', '').
 # UI is commonly reached by IP address or a name other than ASCENDER_HOSTNAME,
 # and a strict list turned every such request into a 400. Trade-off: Django's
 # host-header validation is off, so the first request seen can set
-# TOWER_URL_BASE (the base of links in notifications) to whatever Host it
-# carried; set ASCENDER_HOSTNAME and TOWER_URL_BASE in the UI to the real name.
+# ASCENDER_URL_BASE (the base of links in notifications) to whatever Host it
+# carried; set ASCENDER_HOSTNAME and ASCENDER_URL_BASE in the UI to the real name.
 ALLOWED_HOSTS = ['*']
 
 CSRF_TRUSTED_ORIGINS = []
