@@ -231,7 +231,9 @@ ensure_prereqs() {
     ensure_secret
     # A release tag never changes, so a cached copy is enough. "latest" moves:
     # check it on every start, or the copy pulled at install time runs forever
-    # against newer scripts in this directory.
+    # against newer scripts in this directory. With a copy already cached,
+    # --policy newer suppresses pull errors and keeps it, so a registry outage
+    # does not stop a restart; it fails only when there is no copy at all.
     if [[ "${ASCENDER_VERSION}" == latest ]]; then
         log "checking ${ASCENDER_REF} for a newer image"
         podman pull -q --policy newer "${ASCENDER_REF}" >/dev/null
@@ -241,17 +243,21 @@ ensure_prereqs() {
     # The receptor sidecar is built FROM the Ascender image; rebuild it when that
     # image changed under the same tag. Images built before this label existed
     # carry none, which counts as stale only for "latest".
-    local base built
+    local base built stale=""
     base="$(podman image inspect --format '{{.Id}}' "${ASCENDER_REF}")"
     if podman image exists "${RECEPTOR_REF}"; then
         built="$(podman image inspect --format '{{ index .Labels "ascender.base-image" }}' "${RECEPTOR_REF}" 2>/dev/null || true)"
         if [[ -n "${built}" && "${built}" != "${base}" ]] || [[ -z "${built}" && "${ASCENDER_VERSION}" == latest ]]; then
             log "${ASCENDER_REF} changed, rebuilding ${RECEPTOR_REF}"
             podman rmi -f "${RECEPTOR_REF}" >/dev/null
+            stale=1
         fi
     fi
     if ! podman image exists "${RECEPTOR_REF}"; then
-        if podman pull -q "${RECEPTOR_REF}" >/dev/null 2>&1; then
+        # Not after a stale one: the registry's copy of the same tag may be
+        # built on the old base too, and a pulled image carries no label to
+        # tell. Build it here, on the image this start will run.
+        if [[ -z "${stale}" ]] && podman pull -q "${RECEPTOR_REF}" >/dev/null 2>&1; then
             log "pulled ${RECEPTOR_REF}"
         else
             log "building ${RECEPTOR_REF} from ${RECEPTOR_BUILD_DIR}"
