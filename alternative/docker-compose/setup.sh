@@ -18,7 +18,9 @@ fill() {
     local key="$1" value="$2"
     if grep -qE "^${key}=$" .env; then
         # -i.bak is the only in-place form GNU and BSD sed both accept.
-        sed -i.bak "s|^${key}=$|${key}=${value}|" .env && rm -f .env.bak
+        # Kept as its own command so a sed failure aborts under `set -e`.
+        sed -i.bak "s|^${key}=$|${key}=${value}|" .env
+        rm -f .env.bak
         echo "generated ${key}"
     fi
 }
