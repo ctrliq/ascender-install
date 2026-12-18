@@ -73,7 +73,7 @@ DATABASES = {
 # image ships neither package and every ascender-manage call fails at startup.
 
 # The web and task containers share one hostname, so the task's websocket
-# relay skips the local web node and daphne reads job events straight from
+# relay skips the local web node and uvicorn reads job events straight from
 # valkey. Should a web node ever run under another hostname, the relay dials
 # its nginx here: the https port, because in ASCENDER_HTTP_MODE=redirect the
 # plain-http port only answers 301 and a websocket handshake cannot follow it.

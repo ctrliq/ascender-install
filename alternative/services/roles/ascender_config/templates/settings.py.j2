@@ -39,7 +39,7 @@ CLUSTER_HOST_ID = {{ ascender_node_name | to_json }}
 # backends into this file: the tree installs neither package.
 
 # Web and task processes share this host, so the websocket relay is idle and
-# daphne reads job events straight from valkey.
+# uvicorn reads job events straight from valkey.
 BROADCAST_WEBSOCKET_PORT = 443
 BROADCAST_WEBSOCKET_PROTOCOL = 'https'
 BROADCAST_WEBSOCKET_VERIFY_CERT = False

@@ -60,7 +60,7 @@
   block:
     - name: Create the virtualenv and install the Python requirements (several minutes)
       ansible.builtin.command:
-        cmd: make VENV_BASE={{ ascender_venv_base }} PYTHON={{ ascender_python }} requirements_awx
+        cmd: make VENV_BASE={{ ascender_venv_base }} PYTHON={{ ascender_python }} requirements_ascender
         chdir: "{{ ascender_src_dir }}"
 
     - name: Install build and supervisor into the virtualenv
@@ -113,7 +113,7 @@
   when: ansible_facts['selinux']['status'] == 'enabled' and (ascender_build_needed or _venv_fcontext.changed)
   changed_when: true
 
-- name: ascender-manage and awx-python on the PATH
+- name: ascender-manage and ascender-python on the PATH
   ansible.builtin.file:
     src: "{{ item.src }}"
     dest: "{{ item.dest }}"
@@ -121,7 +121,13 @@
     force: true
   loop:
     - { src: "{{ ascender_venv }}/bin/ascender-manage", dest: /usr/bin/ascender-manage }
-    - { src: "{{ ascender_src_dir }}/tools/scripts/awx-python", dest: /usr/bin/awx-python }
+    - { src: "{{ ascender_src_dir }}/tools/scripts/ascender-python", dest: /usr/bin/ascender-python }
+
+# 25.7.0 renamed the script, which leaves an older install's link dangling.
+- name: No awx-python link left from before 25.7.0
+  ansible.builtin.file:
+    path: /usr/bin/awx-python
+    state: absent
 
 - name: Supervisor helper scripts from the source tree
   ansible.builtin.copy:

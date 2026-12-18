@@ -12,9 +12,12 @@ logfile_backups = 5
 pidfile = {{ ascender_run_dir }}/supervisord.pid
 directory = {{ ascender_home }}
 
-{% macro program(name, command, startsecs=30, redirect_stderr=true, stderr_events=false) -%}
+{% macro program(name, command, startsecs=30, redirect_stderr=true, stderr_events=false, environment='') -%}
 [program:{{ name }}]
 command = {{ command }}
+{% if environment %}
+environment = {{ environment }}
+{% endif %}
 directory = {{ ascender_home }}
 autorestart = true
 startsecs = {{ startsecs }}
@@ -36,10 +39,12 @@ stdout_logfile_backups = 5
 {% endmacro -%}
 
 ; --- web ---------------------------------------------------------------
-{{ program('uwsgi', ascender_venv ~ '/bin/uwsgi ' ~ ascender_config_dir ~ '/uwsgi.ini') }}
-{{ program('daphne', ascender_venv ~ '/bin/daphne -b 127.0.0.1 -p 8051 --websocket_timeout -1 awx.asgi:channel_layer') }}
+; uvicorn serves the API, the UI and the websockets (uwsgi and daphne were
+; removed in 25.7.0). AWX_WEB_PROCESS marks it as the web process, which gives
+; its database connections the statement timeout uwsgi's harakiri used to.
+{{ program('uvicorn', ascender_venv ~ '/bin/uvicorn --host 127.0.0.1 --port 8051 --workers 5 --ws auto --no-server-header --timeout-graceful-shutdown 110 --limit-concurrency 512 ascender.asgi:channel_layer', environment='AWX_WEB_PROCESS=1') }}
 {{ program('ws-heartbeat', 'ascender-manage run_ws_heartbeat') }}
-{{ program('awx-cache-clear', 'ascender-manage run_cache_clear') }}
+{{ program('cache-clear', 'ascender-manage run_cache_clear') }}
 ; --- task --------------------------------------------------------------
 {{ program('dispatcher', 'ascender-manage run_dispatcher') }}
 {{ program('wsrelay', 'ascender-manage run_wsrelay') }}
@@ -49,11 +54,14 @@ stdout_logfile_backups = 5
 ; --- rsyslog (external log aggregation) -----------------------------------
 ; rsyslogd keeps its own stderr and emits log events so rsyslog-4xx-recovery
 ; (PROCESS_LOG_STDERR listener below) can react to omhttp 4xx errors.
-{{ program('awx-rsyslogd', '/usr/sbin/rsyslogd -n -i ' ~ ascender_run_dir ~ '/rsyslog.pid -f ' ~ ascender_home ~ '/rsyslog/rsyslog.conf', startsecs=0, redirect_stderr=false, stderr_events=true) }}
-{{ program('awx-rsyslog-configurer', 'ascender-manage run_rsyslog_configurer') }}
+{{ program('rsyslogd', '/usr/sbin/rsyslogd -n -i ' ~ ascender_run_dir ~ '/rsyslog.pid -f ' ~ ascender_home ~ '/rsyslog/rsyslog.conf', startsecs=0, redirect_stderr=false, stderr_events=true) }}
+{{ program('rsyslog-configurer', 'ascender-manage run_rsyslog_configurer') }}
 
-[group:tower-processes]
-programs = uwsgi,daphne,ws-heartbeat,awx-cache-clear,dispatcher,wsrelay,callback-receiver,receptor,awx-rsyslogd,awx-rsyslog-configurer
+; The application restarts programs through supervisorctl as
+; ascender-processes:<name> (rsyslogd when the logging settings change), and
+; rsyslog-4xx-recovery watches the program named rsyslogd.
+[group:ascender-processes]
+programs = uvicorn,ws-heartbeat,cache-clear,dispatcher,wsrelay,callback-receiver,receptor,rsyslogd,rsyslog-configurer
 priority = 5
 
 ; Any program entering FATAL takes supervisord down so systemd restarts the unit.

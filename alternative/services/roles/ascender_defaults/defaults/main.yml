@@ -38,7 +38,7 @@ ascender_secrets_dir: /etc/tower/.secrets
 ascender_cert_dir: /etc/tower/certs
 ascender_log_dir: /var/log/tower
 ascender_run_dir: /run/ascender     # supervisord socket, receptor socket, pids
-ascender_rsyslog_run_dir: /run/awx-rsyslog   # path is hard-coded in the app's logging config
+ascender_rsyslog_run_dir: /run/ascender-rsyslog   # path is hard-coded in the app's logging config
 # Subordinate uid/gid range for rootless podman (the jobs run in it). The awx
 # account is a system user, so useradd gives it none; the role picks the first
 # free range above every entry already in /etc/subuid and /etc/subgid, never

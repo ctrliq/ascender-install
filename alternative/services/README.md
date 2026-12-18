@@ -17,11 +17,11 @@ converges the host and upgrades are a variable change plus a re-run.
 | PostgreSQL 15 | AppStream module `postgresql:15`, local TCP only, scram passwords |
 | Valkey | AppStream package, unix socket `/run/valkey/valkey.sock` shared with the `awx` user |
 | nginx | AppStream package, `/etc/nginx/nginx.conf` templated: 443 with TLS, 80 redirects (or serves, see `ascender_http_mode`) |
-| Ascender | git checkout in `/var/lib/ascender/src`, virtualenv `/var/lib/ascender/venv/ascender` built with the tree's own `make requirements_awx` and `make sdist` (includes the UI build), static files in `/var/lib/ascender/public/static` |
+| Ascender | git checkout in `/var/lib/ascender/src`, virtualenv `/var/lib/ascender/venv/ascender` built with the tree's own `make requirements_ascender` and `make sdist` (includes the UI build), static files in `/var/lib/ascender/public/static` |
 | Processes | one `ascender.service` (user `awx`) running supervisord with the same programs the web, task and rsyslog containers run, plus receptor. Logs in `/var/log/tower/<program>.log` |
 | Receptor | binary from the GitHub release under `/usr/local/lib/receptor-<version>`, config `/etc/receptor/receptor.conf`, control socket `/run/ascender/receptor.sock` |
 | rsyslog | from the `ansible/Rsyslog` COPR (the `omhttp` module the log aggregator needs), run as `awx` by supervisord with the config the app generates |
-| Config | `/etc/tower/settings.py`, `/etc/tower/conf.d/{postgres,channels}.py`, `/etc/tower/SECRET_KEY`, `/etc/tower/uwsgi.ini`, `/etc/tower/supervisord.conf`, `/etc/tower/environment`, certs in `/etc/tower/certs/` |
+| Config | `/etc/tower/settings.py`, `/etc/tower/conf.d/{postgres,channels}.py`, `/etc/tower/SECRET_KEY`, `/etc/tower/supervisord.conf`, `/etc/tower/environment`, certs in `/etc/tower/certs/` |
 | Secrets | generated once into `/etc/tower/.secrets/` (`secret_key`, `websocket_secret`, `admin_password`, `pg_password`) and reused on every run |
 
 ## Requirements
@@ -82,6 +82,16 @@ is replaced (and, on a re-run, before any still-pending migrations), the
 services role then runs the migrations and starts it again on the new code.
 A run that changes nothing but configuration restarts the service instead.
 Take a `pg_dump -U ascender ascender` first; migrations are forward-only.
+
+To upgrade from 25.6.x or earlier to 25.7.x, update these install files
+first. 25.7.0 replaced uwsgi and daphne with a single uvicorn on
+127.0.0.1:8051 and renamed several things these roles use: the Makefile target
+(`requirements_ascender`), the helper script (`ascender-python`), the
+supervisor group the application restarts programs through
+(`ascender-processes`) and the rsyslog socket directory
+(`/run/ascender-rsyslog`). Older roles cannot build or run 25.7.x. The current
+roles rewrite the supervisord and nginx configuration and remove the leftover
+`/etc/tower/uwsgi.ini` and `/usr/bin/awx-python`.
 
 ## Operations
 

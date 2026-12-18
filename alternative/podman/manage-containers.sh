@@ -8,7 +8,7 @@
 #     ascender-valkey      cache / channel layer (unix socket only)
 #     ascender-receptor    receptor node running jobs in rootless podman (privileged)
 #     ascender-task        dispatcher, callback receiver, websocket relay
-#     ascender-web         nginx, uwsgi, daphne
+#     ascender-web         nginx, uvicorn
 #     ascender-rsyslog     external log forwarder
 #     ascender-postgres    database (bundled; ENABLE_POSTGRES=false for an external one)
 #   one-shots            ascender-init (volume ownership), ascender-migrate
@@ -229,7 +229,27 @@ ensure_prereqs() {
         podman volume exists "${v}" || podman volume create "${v}" >/dev/null
     done
     ensure_secret
-    podman image exists "${ASCENDER_REF}" || { log "pulling ${ASCENDER_REF}"; podman pull -q "${ASCENDER_REF}" >/dev/null; }
+    # A release tag never changes, so a cached copy is enough. "latest" moves:
+    # check it on every start, or the copy pulled at install time runs forever
+    # against newer scripts in this directory.
+    if [[ "${ASCENDER_VERSION}" == latest ]]; then
+        log "checking ${ASCENDER_REF} for a newer image"
+        podman pull -q --policy newer "${ASCENDER_REF}" >/dev/null
+    else
+        podman image exists "${ASCENDER_REF}" || { log "pulling ${ASCENDER_REF}"; podman pull -q "${ASCENDER_REF}" >/dev/null; }
+    fi
+    # The receptor sidecar is built FROM the Ascender image; rebuild it when that
+    # image changed under the same tag. Images built before this label existed
+    # carry none, which counts as stale only for "latest".
+    local base built
+    base="$(podman image inspect --format '{{.Id}}' "${ASCENDER_REF}")"
+    if podman image exists "${RECEPTOR_REF}"; then
+        built="$(podman image inspect --format '{{ index .Labels "ascender.base-image" }}' "${RECEPTOR_REF}" 2>/dev/null || true)"
+        if [[ -n "${built}" && "${built}" != "${base}" ]] || [[ -z "${built}" && "${ASCENDER_VERSION}" == latest ]]; then
+            log "${ASCENDER_REF} changed, rebuilding ${RECEPTOR_REF}"
+            podman rmi -f "${RECEPTOR_REF}" >/dev/null
+        fi
+    fi
     if ! podman image exists "${RECEPTOR_REF}"; then
         if podman pull -q "${RECEPTOR_REF}" >/dev/null 2>&1; then
             log "pulled ${RECEPTOR_REF}"
@@ -239,6 +259,7 @@ ensure_prereqs() {
                 --build-arg ASCENDER_IMAGE="${ASCENDER_IMAGE}" \
                 --build-arg ASCENDER_VERSION="${ASCENDER_VERSION}" \
                 --build-arg RECEPTOR_IMAGE="${RECEPTOR_IMAGE}" \
+                --label ascender.base-image="${base}" \
                 -t "${RECEPTOR_REF}" "${RECEPTOR_BUILD_DIR}" >/dev/null
         fi
     fi
@@ -537,7 +558,7 @@ up() {
 # not reaped by `podman volume prune`. up() recreates them.
 down() {
     # supervisord in the web container needs more than podman's default 10s to
-    # bring nginx, uwsgi and daphne down cleanly.
+    # bring nginx and uvicorn down cleanly.
     stop_if_exists ascender-web 30
     stop_if_exists ascender-rsyslog
     # The dispatcher gets time to cancel running jobs cleanly.

@@ -3,7 +3,7 @@
 # Runs the same set of containers the Kubernetes deployment runs, on a single
 # Docker host, from the published images:
 #
-#   web       nginx + uwsgi + daphne              ghcr.io/ctrliq/ascender
+#   web       nginx + uvicorn                     ghcr.io/ctrliq/ascender
 #   task      dispatcher, callback receiver, ws   ghcr.io/ctrliq/ascender
 #   rsyslog   external log forwarder              ghcr.io/ctrliq/ascender
 #   receptor  execution sidecar (receptor+podman) ghcr.io/ctrliq/ascender + receptor,
