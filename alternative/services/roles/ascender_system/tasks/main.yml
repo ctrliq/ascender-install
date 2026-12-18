@@ -136,7 +136,7 @@
 - name: Flush handlers so runtime directories exist now
   ansible.builtin.meta: flush_handlers
 
-- name: SELinux lets nginx connect to uwsgi and daphne
+- name: SELinux lets nginx connect to uvicorn
   ansible.posix.seboolean:
     name: httpd_can_network_connect
     state: true

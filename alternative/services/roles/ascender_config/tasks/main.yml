@@ -88,15 +88,11 @@
   no_log: true
   notify: restart ascender
 
-- name: uwsgi.ini from the source tree
-  ansible.builtin.copy:
-    src: "{{ ascender_src_dir }}/tools/ansible/roles/dockerfile/files/uwsgi.ini"
-    dest: "{{ ascender_config_dir }}/uwsgi.ini"
-    remote_src: true
-    owner: root
-    group: "{{ ascender_group }}"
-    mode: "0640"
-  notify: restart ascender
+# uvicorn replaced uwsgi in 25.7.0; an upgraded host still has the old file.
+- name: No uwsgi.ini left from before 25.7.0
+  ansible.builtin.file:
+    path: "{{ ascender_config_dir }}/uwsgi.ini"
+    state: absent
 
 - name: Receptor configuration
   ansible.builtin.template:

@@ -8,7 +8,7 @@ Kubernetes pod runs**:
 
 | Service    | Image                                            | Role |
 | ---------- | ------------------------------------------------ | ---- |
-| `web`      | `ghcr.io/ctrliq/ascender`                        | nginx, uwsgi (API + UI), daphne (websockets) |
+| `web`      | `ghcr.io/ctrliq/ascender`                        | nginx, uvicorn (API, UI and websockets) |
 | `task`     | `ghcr.io/ctrliq/ascender`                        | dispatcher, callback receiver, websocket relay |
 | `rsyslog`  | `ghcr.io/ctrliq/ascender`                        | external log aggregation forwarder |
 | `receptor` | `ghcr.io/ctrliq/ascender-receptor` (see below)   | receptor node that runs jobs, the docker equivalent of the `awx-ee` sidecar |
@@ -105,6 +105,17 @@ docker compose up -d
 
 `migrate` applies the new migrations before the web and task containers start.
 
+### Upgrading from 25.6.x or earlier to 25.7.x
+
+25.7.0 removed uwsgi: uvicorn now serves the API, the UI and the websockets
+on 127.0.0.1:8051, and nothing listens on 8050. With the old
+`config/nginx.conf` and `config/nginx-locations.conf`, nginx still forwards
+to 8050 and every request returns 502. Update this directory to the current
+install files before you change `ASCENDER_VERSION`. If you have changed those
+two files yourself, merge the new ones in. nginx reads them only when the
+container starts, so run `docker compose up -d --force-recreate web` (or
+`docker compose restart web`) if the web container is already on 25.7.x.
+
 ## Operations
 
 ```bash
@@ -134,7 +145,7 @@ the original `.env` so `ASCENDER_SECRET_KEY` matches.
 
 | Kubernetes (operator)                     | This compose file |
 | ----------------------------------------- | ----------------- |
-| Pod hostname shared by all containers     | Every Ascender container gets `hostname: ${ASCENDER_NODE_NAME}`; it is the Instance name, the receptor node id, and it lets daphne read job events straight from valkey instead of through the websocket relay |
+| Pod hostname shared by all containers     | Every Ascender container gets `hostname: ${ASCENDER_NODE_NAME}`; it is the Instance name, the receptor node id, and it lets uvicorn read job events straight from valkey instead of through the websocket relay |
 | `awx-ee` sidecar running receptor         | `receptor` service; its image adds receptor and podman to the Ascender image because the published image ships neither |
 | Container groups (jobs as pods)           | Not available without a Kubernetes API; jobs run in podman inside `receptor` on the hybrid node |
 | Instance auto-registration (`IS_K8S`)     | `scripts/launch_task.sh` registers the hybrid instance and the `controlplane` / `default` queues explicitly |

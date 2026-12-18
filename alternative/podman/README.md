@@ -8,7 +8,7 @@ the Kubernetes deployment runs:
 | Container            | Image                                         | Role |
 | -------------------- | --------------------------------------------- | ---- |
 | pod `ascender`       |                                               | shared hostname (= Instance name) and network namespace for every container below, publishes the UI ports |
-| `ascender-web`       | `ghcr.io/ctrliq/ascender`                     | nginx, uwsgi (API + UI), daphne (websockets) |
+| `ascender-web`       | `ghcr.io/ctrliq/ascender`                     | nginx, uvicorn (API, UI and websockets) |
 | `ascender-task`      | `ghcr.io/ctrliq/ascender`                     | dispatcher, callback receiver, websocket relay |
 | `ascender-rsyslog`   | `ghcr.io/ctrliq/ascender`                     | external log forwarder |
 | `ascender-receptor`  | `ghcr.io/ctrliq/ascender-receptor`            | receptor node running jobs in rootless podman; the `awx-ee` sidecar of the k8s pod |
@@ -96,9 +96,21 @@ podman pull ghcr.io/ctrliq/ascender:<version>
 systemctl restart ascender        # builds the matching receptor sidecar, migrates, starts
 ```
 
+The service runs whatever tag `ASCENDER_VERSION` names, so pulling a release
+does nothing while the config still says `latest`. With `latest`, every start
+checks the registry for a newer image and rebuilds the receptor sidecar when
+it changes, so `systemctl restart ascender` is the whole upgrade; pin a
+release instead to choose when to upgrade.
+
 To pick up a new version of these install files, copy them over and re-run
 `./install.sh`; it refreshes the scripts and config templates and keeps
-`ascender.conf` and `certs/`. If `receptor/` changed, rebuild the sidecar for
+`ascender.conf` and `certs/`.
+
+To upgrade from 25.6.x or earlier to 25.7.x, do this before you change the
+version. 25.7.0 removed uwsgi: uvicorn now serves the API, the UI and the
+websockets on 127.0.0.1:8051, and nothing listens on 8050. The older
+`/etc/ascender/nginx.conf` and `nginx-locations.conf` still forward to 8050,
+so every request returns 502 until `./install.sh` replaces them. If `receptor/` changed, rebuild the sidecar for
 the running version too:
 
 ```bash
