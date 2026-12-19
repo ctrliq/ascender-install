@@ -20,6 +20,14 @@ import sys
 
 from ansible.module_utils.common.text.converters import to_text
 from ansible.plugins.action import ActionBase
+from ansible.utils.display import Display
+
+try:
+    from ansible.errors import AnsiblePromptInterrupt, AnsiblePromptNoninteractive
+except ImportError:  # ansible-core < 2.15
+    AnsiblePromptInterrupt = AnsiblePromptNoninteractive = None
+
+display = Display()
 
 
 class ActionModule(ActionBase):
@@ -54,19 +62,16 @@ class ActionModule(ActionBase):
         result['changed'] = False
         result['user_input'] = u''
 
-        # Print the raw task name (the question) here rather than from the
-        # callback, so it is only shown when the task actually runs and never
-        # for tasks skipped by a ``when`` condition.
+        # The raw task name is the question. It is printed here rather than
+        # from the callback, so it is only shown when the task actually runs
+        # and never for tasks skipped by a ``when`` condition.
         name = to_text(getattr(self._task, 'name', u'') or u'').strip()
-        if name:
-            sys.stdout.write(u'\n' + name + u'\n')
-            sys.stdout.flush()
 
         try:
-            if echo:
-                result['user_input'] = self._read_visible(prompt)
+            if AnsiblePromptInterrupt is not None and hasattr(display, 'prompt_until'):
+                result['user_input'] = self._read_via_display(name, prompt, echo)
             else:
-                result['user_input'] = to_text(getpass.getpass(prompt))
+                result['user_input'] = self._read_via_stdio(name, prompt, echo)
         except EOFError:
             # No input available (e.g. a non-interactive run): return empty
             # and let the playbook fall back to its default value.
@@ -76,6 +81,41 @@ class ActionModule(ActionBase):
             result['msg'] = 'Prompt interrupted by user'
 
         return result
+
+    def _read_via_display(self, name, prompt, echo):
+        """Prompt through Display (ansible-core 2.15 and newer).
+
+        Task workers no longer own the terminal: newer ansible-core closes
+        their stdin and captures their stdout, so the prompt has to be relayed
+        to the main process, which is what ``Display.prompt_until`` does.
+        """
+        # prompt_until always ends the message with a newline, so drop any
+        # trailing whitespace instead of leaving it dangling at the line end.
+        message = u'\n'.join(part for part in (name, prompt.rstrip()) if part)
+        if name:
+            message = u'\n' + message
+
+        try:
+            value = display.prompt_until(message, private=not echo)
+            # A worker receives errors raised in the main process as a value.
+            if isinstance(value, BaseException):
+                raise value
+        except AnsiblePromptNoninteractive:
+            raise EOFError
+        except AnsiblePromptInterrupt:
+            raise KeyboardInterrupt
+
+        return to_text(value, errors='surrogate_or_strict').rstrip(u'\r\n')
+
+    def _read_via_stdio(self, name, prompt, echo):
+        """Prompt on the worker's own terminal (ansible-core 2.14 and older)."""
+        if name:
+            sys.stdout.write(u'\n' + name + u'\n')
+            sys.stdout.flush()
+
+        if echo:
+            return self._read_visible(prompt)
+        return to_text(getpass.getpass(prompt))
 
     def _read_visible(self, prompt):
         """Write the prompt and read a single echoed line from the operator."""
