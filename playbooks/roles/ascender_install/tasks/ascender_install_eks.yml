@@ -242,3 +242,10 @@
 
 - ansible.builtin.debug:
     msg: "Ascender API is up"
+
+- name: Wait until the Ascender admin user can log in
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: wait_for_admin_login
+  vars:
+    ascender_api_url: "https://{{ ascender_ip }}"
