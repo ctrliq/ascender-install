@@ -1,0 +1,48 @@
+# Fallback for collections/requirements.yml, used by setup.sh when
+# Ansible Galaxy is unreachable. Each collection is installed straight from
+# its git repository, so the git binary is required.
+#
+# Git sources cannot use version ranges, so every entry is pinned to a release
+# tag that satisfies the matching range in requirements.yml (and the
+# required_collections check in playbooks/group_vars/all.yml). Where possible
+# the tag is the newest release that still supports ansible-core 2.14, the
+# version EL9 ships. Keep the files in step when bumping versions.
+#
+# Install with --no-deps (setup.sh does this) so ansible-galaxy does not try to
+# resolve dependencies from Galaxy: every dependency is listed here explicitly.
+collections:
+  # amazon.aws and community.aws are only used by the EKS installer, which
+  # requires community.aws >= 11.0.0. No 11.x release supports ansible-core
+  # older than 2.17, so these are the oldest releases that satisfy it.
+  - name: https://github.com/ansible-collections/amazon.aws.git
+    type: git
+    version: "11.5.2"
+  - name: https://github.com/ansible-collections/community.aws.git
+    type: git
+    version: "11.2.3"
+  - name: https://github.com/ansible-collections/azure.git
+    type: git
+    version: "v2.5.0"
+  - name: https://github.com/ansible-collections/google.cloud.git
+    type: git
+    version: "v1.3.0"
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: "1.6.1"
+  # Newest 25.7 release; requirements.yml asks for >=25.7.0.
+  - name: https://github.com/ctrliq/ascender-collection.git
+    type: git
+    version: "25.7.3"
+  - name: https://github.com/ansible-collections/community.docker.git
+    type: git
+    version: "3.13.10"
+  - name: https://github.com/ansible-collections/community.general.git
+    type: git
+    version: "9.5.13"
+  - name: https://github.com/ansible-collections/kubernetes.core.git
+    type: git
+    version: "4.0.0"
+  # Dependency of community.docker
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: "1.1.5"
