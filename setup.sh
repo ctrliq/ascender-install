@@ -166,13 +166,31 @@ preflight
 check_collections
 if [ $? -ne 1 ]; then
   echo "#### INSTALLING COLLECTIONS ####"
-  if [ -f "$(dirname "$0")/offline/collections/ansible-posix-1.5.4.tar.gz" ]; then
-    ansible-galaxy collection install "$(dirname "$0")/offline/collections/ansible-posix-1.5.4.tar.gz"
-    ansible-galaxy collection install "$(dirname "$0")/offline/collections/ctrliq-ascender-25.7.3.tar.gz"
-    ansible-galaxy collection install "$(dirname "$0")/offline/collections/community-general-8.3.0.tar.gz"
-    ansible-galaxy collection install "$(dirname "$0")/offline/collections/kubernetes-core-2.4.0.tar.gz"
+  OFFLINE_COLLECTIONS="$(dirname "$0")/offline/collections"
+  # Match any version: the bundle holds the Galaxy minimum versions, or the
+  # git tags from collections/requirements-git.yml if Galaxy was unreachable.
+  if ls "$OFFLINE_COLLECTIONS"/ansible-posix-*.tar.gz > /dev/null 2>&1; then
+    for c in ansible-posix ctrliq-ascender community-general kubernetes-core; do
+      ansible-galaxy collection install "$OFFLINE_COLLECTIONS"/$c-*.tar.gz
+    done
   else
-    ansible-galaxy install -r collections/requirements.yml
+    if ! ansible-galaxy install -r collections/requirements.yml; then
+      # Galaxy can be unreachable for days at a time; fall back to
+      # installing each collection directly from its git repository.
+      echo "#### GALAXY INSTALL FAILED, INSTALLING COLLECTIONS FROM GIT ####"
+      if ! command -v git > /dev/null 2>&1; then
+        if [[ "$OS" == "debian" ]]; then
+          sudo apt-get update -y && sudo apt-get install -y git
+        fi
+        if [[ "$OS" == "rhel" ]]; then
+          sudo dnf install -y git
+        fi
+      fi
+      if ! ansible-galaxy collection install --no-deps -r collections/requirements-git.yml; then
+        echo "Error: could not install the collections from Ansible Galaxy or from git."
+        exit 1
+      fi
+    fi
   fi
 fi
 
