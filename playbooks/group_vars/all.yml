@@ -346,7 +346,7 @@ required_collections:
     version_type: semver
     platform: ["azure", "dkp", "eks", "gcp", "k3s", "rke2"]
   - name: ctrliq.ascender
-    version: "25.7.3"
+    version: "25.7.0"
     compare: ">="
     version_type: semver
     platform: ["azure", "dkp", "eks", "gcp", "k3s", "rke2"]

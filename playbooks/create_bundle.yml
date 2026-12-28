@@ -168,6 +168,34 @@
         cmd: ansible-galaxy collection download "{{ item.name }}:{{ item.version | replace('>','') | replace('=','') }}" -p {{ offline_dir }}/collections/
         creates:  "{{ offline_dir }}/collections/{{ item.name | replace('.','-') }}-{{ item.version | replace('>','') | replace('=','') }}.tar.gz"
       loop: "{{ collections.collections }}"
+      register: galaxy_download
+      ignore_errors: true
+
+    # Ansible Galaxy can be unreachable for days at a time. When it is, build
+    # the collection tarballs from their git repositories instead
+    # (collections/requirements-git.yml); this needs git on the bundling host.
+    - name: Download collections from git
+      when: galaxy_download is failed
+      block:
+        - name: Find collections partially downloaded from Galaxy
+          ansible.builtin.find:
+            paths: "{{ collection_dir }}"
+            patterns: "*.tar.gz"
+          register: partial_collections
+
+        # The git tags differ from the Galaxy versions, so clear these out to
+        # leave a single tarball per collection for setup.sh to install.
+        - name: Remove collections partially downloaded from Galaxy
+          ansible.builtin.file:
+            path: "{{ item.path }}"
+            state: absent
+          loop: "{{ partial_collections.files }}"
+          loop_control:
+            label: "{{ item.path | basename }}"
+
+        - name: Download collections from their git repositories
+          ansible.builtin.command:
+            cmd: ansible-galaxy collection download --no-deps -r {{ playbook_dir }}/../collections/requirements-git.yml -p {{ collection_dir }}
 
     - name: Remove temp requirements file
       ansible.builtin.file:
